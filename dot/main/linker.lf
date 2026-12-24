@@ -1,0 +1,15 @@
+# The ship generator's work tables and spare copies of a game: large, seldom used, and too much for the fast RAM.
+# What the rules use every turn (path.c, game.c) stays there. Without this the app does not start.
+[scheme:derelict_roomy]
+entries:
+    bss -> extern_ram
+    common -> extern_ram
+
+[mapping:derelict_work]
+archive: libmain.a
+entries:
+    if ESP_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        cycle (derelict_roomy)
+        ship (derelict_roomy)
+        gen (derelict_roomy)
+        save (derelict_roomy)

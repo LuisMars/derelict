@@ -1,0 +1,299 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<title>Derelict</title>
+<meta name="theme-color" content="#0b0d10">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="description" content="A pocket horror roguelike. Board a dead ship, take its drive core and get out before your air ends.">
+<meta property="og:title" content="Derelict">
+<meta property="og:description" content="Board a dead ship. Take its drive core. Get out before your air ends.">
+<meta property="og:image" content="icon.png">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<style>
+  /* The picture is 410 x 502 pixels, the steel round the window (frame.png) 28 on each side, both enlarged alike: --px is one
+     of their pixels. The plates between the corners repeat, a whole number of times. --w is the width of the picture, as large as it fits; touch controls get what is left. */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; }
+  :root {
+    --t: env(safe-area-inset-top, 0px); --b: env(safe-area-inset-bottom, 0px);
+    --l: env(safe-area-inset-left, 0px); --r: env(safe-area-inset-right, 0px);
+    --legend: 40px; --key: 0px;
+    --w: min(100vw * 410 / 466, (100dvh - var(--legend)) * 410 / 558);
+  }
+  html { background-color: #1b2a31; }
+  body {
+    --px: calc(var(--w) / 410);
+    height: 100vh; height: 100dvh; overflow: hidden; overscroll-behavior: none;
+    display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center;
+    padding: var(--t) var(--r) var(--b) var(--l);
+    color: #93a3ac; font: 14px/1.4 system-ui, sans-serif;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+    border: calc(28 * var(--px)) solid #000; border-image: url(frame.png) 28 round; image-rendering: pixelated;
+  }
+  /* back.png: the airlock bay, 1320 x 620, with the picture hung in its middle. It belongs to the picture and moves with it. */
+  #glass { position: relative; width: var(--w); }
+  #wall {
+    position: absolute; z-index: -1; left: calc(-455 * var(--px)); top: calc(-59 * var(--px)); width: calc(1320 * var(--px)); height: calc(620 * var(--px));
+    background: url(back.png) 0 0 / 100% 100%; image-rendering: pixelated; pointer-events: none; transition: filter 1.6s;
+  }
+  .playing #wall { filter: brightness(.1); }          /* aboard, the bay's lights go out: only the game is left to look at */
+  html { transition: background-color 1.6s; } .playing { background-color: #030506; }
+  /* SDL sets a size on the canvas; the page knows better. */
+  canvas {
+    display: block; outline: none; touch-action: none; image-rendering: pixelated;
+    width: var(--w) !important; height: calc(var(--w) * 502 / 410) !important;
+  }
+  #load { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 10px; background: #000; }
+  #load progress { width: 9em; height: 4px; accent-color: #e69a3c; }
+  #load.gone { display: none; }
+
+  #hint { height: var(--legend); padding: 0 14px; display: flex; align-items: center; gap: 28px; white-space: nowrap; color: #b9c5ca; border: 4px solid; border-image: url(key.png) 4 fill stretch; image-rendering: pixelated; }
+  kbd {
+    display: inline-grid; place-items: center; min-width: 26px; height: 26px; padding: 0 3px 2px; font: inherit; line-height: 1; color: #c3ced3;
+    border: 4px solid; border-image: url(key.png) 4 fill stretch; image-rendering: pixelated;
+  }
+  kbd.b { border-image-source: url(key_blue.png); color: #fff; } kbd.r { border-image-source: url(key_red.png); color: #fff; }
+
+  /* Wide windows: each hand's keys on its own side of the frame. */
+  .side { display: none; }
+  .sides { --legend: 0px; }
+  .sides body { grid-template: 1fr / 1fr auto 1fr; }
+  .sides #hint { display: none; }
+  .sides #dot { grid-area: 1 / 2; }
+  .sides .side { display: grid; gap: 22px; align-content: center; grid-row: 1; font-size: clamp(15px, 1.7vh, 19px); transition: opacity .6s; }
+  .sides .side.known { opacity: .4; } .sides .side.known:hover { opacity: 1; }
+  #lefthand { grid-column: 1; justify-self: end; margin-right: calc(71.5 * var(--px) - 54px); justify-items: center; }
+  #righthand { grid-column: 3; justify-self: start; margin-left: calc(33 * var(--px)); }
+  .keys { display: grid; grid-template-columns: repeat(3, 34px); gap: 3px; }
+  .keys kbd { width: 34px; height: 34px; } .keys kbd:first-child { grid-column: 2; } .keys kbd:nth-child(2) { grid-column: 1; }
+  .key { display: grid; grid-template-columns: 34px auto; column-gap: 12px; align-items: center; }
+  .key kbd { width: 34px; height: 34px; }
+  .key span { color: #dbe4e8; } .key small, .side p { font-size: max(14px, .92em); color: #b0bdc3; }
+  .side p + p { margin-top: 6px; }
+  @media (prefers-reduced-motion: reduce) { .sides .side, #wall, html { transition: none; } }
+
+  #dpad, #actions { display: none; }
+  button {
+    font: inherit; border: 0; padding: 0; color: #fff; touch-action: none; cursor: pointer; image-rendering: pixelated;
+    background: none; -webkit-tap-highlight-color: transparent; -webkit-user-select: none; user-select: none;
+  }
+  button:focus-visible { outline: 3px solid #e69a3c; outline-offset: 2px; }
+
+  @media (pointer: coarse) {
+    body { grid-template-rows: 1fr; border: 0; }
+    #hint { display: none; }
+    #wall { filter: brightness(.6); }
+    .playing #wall { filter: brightness(.1); }
+    #dot { display: grid; justify-items: center; align-items: center; width: 100%; height: 100%; }
+    /* A thin strip of the same frame, its inner edge, where there is room for no more. */
+    #glass::before, #glass::after {
+      content: ""; position: absolute; background: url(frame.png) no-repeat; background-size: calc(466 * var(--px)) calc(558 * var(--px)); image-rendering: pixelated;
+    }
+    /* pad.png: the cross as it is and pressed, three keys of 48 pixels each way; below it red, red pressed, blue, blue pressed. */
+    #dpad { display: grid; grid-template: repeat(3, var(--key)) / repeat(3, var(--key)); }
+    #dpad::before, #dpad button, #actions button { background: url(pad.png) no-repeat; image-rendering: pixelated; }
+    #dpad::before, #dpad button { content: ""; --x: 1; --y: 1; background-size: calc(6 * var(--key)) calc(4.5 * var(--key)); background-position: calc(var(--x) * var(--key) * -1) calc(var(--y) * var(--key) * -1); }
+    #dpad::before { grid-area: 2 / 2; }
+    #dpad button { width: var(--key); height: var(--key); }
+    #dpad #up   { grid-area: 1 / 2; --y: 0; } #dpad #right { grid-area: 2 / 3; --x: 2; }
+    #dpad #left { grid-area: 2 / 1; --x: 0; } #dpad #down  { grid-area: 3 / 2; --y: 2; }
+    #dpad #up.down, #dpad #down.down { --x: 4; } #dpad #left.down { --x: 3; } #dpad #right.down { --x: 5; }
+    #actions { --knob: calc(var(--key) * 1.5); display: flex; gap: calc(var(--key) * .1); }
+    #actions button {
+      width: var(--knob); height: var(--knob); border-radius: 50%; font-size: max(14px, calc(var(--key) * .32)); font-weight: 600; text-shadow: 0 1px 0 #0009;
+      background-size: calc(4 * var(--knob)) calc(3 * var(--knob)); background-position: calc(var(--x) * var(--knob) * -1) calc(-2 * var(--knob));
+    }
+    #red { --x: 0; } #red.down { --x: 1; } #blue { --x: 2; } #blue.down { --x: 3; }
+  }
+  /* Upright: the picture above, the thumbs below. */
+  @media (pointer: coarse) and (orientation: portrait) {
+    :root {
+      --key: clamp(46px, min(14.5vw, 8.6dvh), 92px);
+      --w: min(100vw - var(--l) - var(--r), (100dvh - var(--t) - var(--b) - 3 * var(--key) - 28px) * 410 / 518);
+    }
+    #dot { grid-template: auto 1fr / 1fr 1fr; max-width: 720px; }
+    #glass { grid-column: 1 / 3; margin: calc(8 * var(--px)) 0; }
+    #wall { left: calc(-30 * var(--px)); top: calc(250 * var(--px)); }          /* its left part, below the picture */
+    #glass::before, #glass::after { left: 0; right: 0; height: calc(8 * var(--px)); }
+    #glass::before { bottom: 100%; background-position: calc(-28 * var(--px)) calc(-20 * var(--px)); }
+    #glass::after { top: 100%; background-position: calc(-28 * var(--px)) calc(-530 * var(--px)); }
+    #dpad { justify-self: start; margin-left: 12px; }
+    #actions { justify-self: end; margin-right: 8px; }
+    #red { margin-top: calc(var(--key) * .95); } #blue { margin-bottom: calc(var(--key) * .95); }
+  }
+  /* Sideways: the picture in the middle, a thumb on each side. */
+  @media (pointer: coarse) and (orientation: landscape) {
+    :root {
+      --h: calc(100dvh - var(--t) - var(--b));
+      --key: clamp(40px, min(22dvh, (100vw - var(--l) - var(--r) - var(--h) * 410 / 502 - 64px) / 6), 92px);
+      --w: min(var(--h) * 410 / 502, 100vw - var(--l) - var(--r) - 6 * var(--key) - 56px);
+    }
+    #dot { grid-template-columns: 1fr auto 1fr; }
+    #glass::before, #glass::after { top: 0; bottom: 0; width: calc(8 * var(--px)); }
+    #glass::before { right: 100%; background-position: calc(-20 * var(--px)) calc(-28 * var(--px)); }
+    #glass::after { left: 100%; background-position: calc(-438 * var(--px)) calc(-28 * var(--px)); }
+    #dpad { order: -1; }
+    #red { margin-top: var(--key); } #blue { margin-bottom: var(--key); }
+  }
+  @media (max-width: 660px), (max-height: 420px) { :root { --legend: 0px; } #hint { display: none; } }
+</style>
+</head>
+<body>
+<main id="dot">
+  <div id="glass">
+    <div id="wall"></div>
+    <canvas id="canvas" tabindex="-1" aria-label="Derelict, the game screen"></canvas>
+    <div id="load" role="status"><span id="loading">Boarding</span><progress id="bar" max="1" value="0" aria-label="Loading"></progress></div>
+  </div>
+  <div id="dpad" role="group" aria-label="Direction pad">
+    <button type="button" id="up" data-b="0" aria-label="Up"></button>
+    <button type="button" id="right" data-b="1" aria-label="Right"></button>
+    <button type="button" id="down" data-b="2" aria-label="Down"></button>
+    <button type="button" id="left" data-b="3" aria-label="Left"></button>
+  </div>
+  <div id="actions">
+    <button type="button" id="red" data-b="5" aria-label="Red button: pack or back">Pack</button>
+    <button type="button" id="blue" data-b="4" aria-label="Blue button: use or choose">Use</button>
+  </div>
+</main>
+<div class="side" id="lefthand">
+  <div class="keys"><kbd>&#8593;</kbd><kbd>&#8592;</kbd><kbd>&#8595;</kbd><kbd>&#8594;</kbd></div>
+  <p>Move</p>
+  <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
+</div>
+<div class="side" id="righthand">
+  <div class="key"><kbd class="b">J</kbd><div><span>Use, choose</span><br><small>or Enter</small></div></div>
+  <div class="key"><kbd class="r">K</kbd><div><span>Pack, back</span><br><small>or Esc</small></div></div>
+  <div><p>Red, then blue: lamp off</p><p>Doors slam behind you</p><p>Tap or click works too</p></div>
+</div>
+<p id="hint">
+  <span><kbd>&#8592;</kbd> <kbd>&#8593;</kbd> <kbd>&#8595;</kbd> <kbd>&#8594;</kbd> or <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</span>
+  <span><kbd class="b">J</kbd> or <kbd>Enter</kbd> use</span>
+  <span><kbd class="r">K</kbd> or <kbd>Esc</kbd> pack, back</span>
+</p>
+<script>
+var Module = {
+  canvas: document.getElementById("canvas"),
+  setStatus: function (s) {                 /* "Downloading... (123/456)", and "" once it runs */
+    var m = /\((\d+(?:\.\d+)?)\/(\d+)\)/.exec(s);
+    if (m) document.getElementById("bar").value = m[1] / m[2];
+    if (!s) document.getElementById("load").className = "gone";
+  },
+  onRuntimeInitialized: function () { document.getElementById("load").className = "gone"; },
+  onAbort: function () { fail(); }
+};
+function fail() {
+  document.getElementById("load").className = "";
+  document.getElementById("bar").hidden = true;
+  document.getElementById("loading").textContent = "The game could not start here. Try a newer browser.";
+}
+if (typeof WebAssembly !== "object") fail();
+(function () {
+  function press(b, repeat) { if (Module._web_press) Module._web_press(b, repeat ? 1 : 0); }
+  document.querySelectorAll("#dot button").forEach(function (el) {
+    var b = Number(el.dataset.b), timer = 0;
+    function stop() { clearTimeout(timer); el.classList.remove("down"); }
+    el.addEventListener("pointerdown", function (e) {
+      if (e.button) return;
+      e.preventDefault();
+      stop();
+      el.classList.add("down");
+      press(b);
+      if (b < 4) timer = setTimeout(function again() { press(b, true); timer = setTimeout(again, 140); }, 400);
+    });
+    ["pointerup", "pointercancel", "pointerleave", "blur"].forEach(function (n) { el.addEventListener(n, stop); });
+    /* Keyboard and screen reader activation; pointers were handled above. */
+    el.addEventListener("click", function (e) { if (e.detail === 0) press(b); });
+    el.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") e.stopPropagation(); });
+    el.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  });
+
+  /* The keys stand beside the frame where a window is wide enough for them. Once you know them they fade; at the title they are back. */
+  var touch = matchMedia("(pointer: coarse)"), hands = document.querySelectorAll(".side"), presses = 0;
+  function room() { document.documentElement.classList.toggle("sides", !touch.matches && innerWidth - innerHeight * 466 / 558 >= 400); }
+  addEventListener("resize", room);
+  room();
+  function known(e) {
+    if (e.type === "keydown" && !e.repeat) presses++;
+    setTimeout(function () {
+      var title = !Module._web_title || Module._web_title();
+      if (title) presses = 0;
+      document.documentElement.classList.toggle("playing", !title);
+      hands.forEach(function (h) { h.classList.toggle("known", presses >= 20); });
+    }, 60);
+  }
+  addEventListener("keydown", known, true);
+  addEventListener("pointerup", known, true);
+
+  document.addEventListener("visibilitychange", function () {
+    if (Module._web_hidden) Module._web_hidden(document.hidden ? 1 : 0);
+  });
+
+  /* Motion sensor. iOS gives accelerationIncludingGravity the opposite sign to everyone else, and
+     hands it out only when asked from a tap. */
+  var motion = window.DeviceMotionEvent;
+  var ios = !!(motion && typeof motion.requestPermission === "function");
+  var low = null, bias = [0, 0, 0], yaw = 0, shake = 0, last = 0, sent = 0;
+  function listen() {
+    window.addEventListener("devicemotion", function (e) {
+      var a = e.accelerationIncludingGravity, r = e.rotationRate;
+      if (!a || a.x == null || a.y == null || a.z == null) return;    /* desktops send empty ones */
+      var now = performance.now(), dt = last ? Math.min((now - last) / 1000, 0.1) : 0;
+      last = now;
+      var v = [a.x, a.y, a.z], k = low ? dt / (dt + 0.15) : 1;
+      low = low || v.slice();
+      var far = 0, i;
+      for (i = 0; i < 3; i++) {
+        low[i] += (v[i] - low[i]) * k;
+        far += (v[i] - low[i]) * (v[i] - low[i]);
+      }
+      if (now < (Module.buzzUntil || 0)) shake = 0;
+      else shake = Math.max(shake, Math.sqrt(far) * 1000 / 9.80665);
+      var sign = ios ? 1 : -1;          /* sign * reading points down, towards the ground */
+      var len = Math.hypot(low[0], low[1], low[2]);
+      if (r && r.alpha != null && len > 1) {
+        var w = [r.beta, r.gamma, r.alpha];                          /* about x, y, z */
+        var still = w.every(function (x, j) { return Math.abs(x - bias[j]) < 3; });
+        var turn = 0;
+        for (i = 0; i < 3; i++) {
+          if (still) bias[i] += (w[i] - bias[i]) * dt / (dt + 1);
+          turn += (w[i] - bias[i]) * sign * low[i] / len;            /* about "down": to the right */
+        }
+        yaw += turn * dt;
+      }
+      if (now - sent < 45 || !Module._web_sense) return;
+      sent = now;
+      var deg = (screen.orientation && screen.orientation.angle) || window.orientation || 0;
+      var c = Math.cos(deg * Math.PI / 180), s = Math.sin(deg * Math.PI / 180);
+      var gx = sign * low[0] * 1000 / 9.80665, gy = sign * low[1] * 1000 / 9.80665;
+      Module._web_sense(Math.round(gx * c - gy * s), Math.round(-gx * s - gy * c),
+                        Math.min(Math.round(shake), 65000), Math.round(yaw * 10));
+      shake = 0;
+    });
+  }
+  if (motion && !ios) listen();
+
+  var asked = false;
+  function tap() {
+    /* iOS also wants sound started from a finished tap. */
+    var audio = Module.SDL3 && Module.SDL3.audioContext;
+    if (audio && audio.state !== "running") audio.resume();
+    if (!ios || asked) return;
+    asked = true;
+    motion.requestPermission().then(function (answer) { if (answer === "granted") listen(); }).catch(function () {});
+  }
+  var controls = document.getElementById("dot");
+  controls.addEventListener("touchend", tap);
+  controls.addEventListener("click", tap);
+})();
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>

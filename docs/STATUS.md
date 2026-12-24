@@ -1,0 +1,25 @@
+# Where things stand
+
+25 December 2026. Keep this current: whoever continues starts here.
+
+## Works
+
+PC, browser (https://derelict.luismars.com) and Kode Dot. The Dot still has the build of 24 December, 23:26, without anything newer.
+
+## Unfinished, in order
+
+1. **Tip the deck, hold your breath** (branch `sense`). Rules and tests are written: in a cargo bay everything loose slides the way you tilt, or by a control on the wall; hiding in a locker, a sound you make is heard, if you allowed the microphone. Missing: the control's picture (`T_TILT`), the slide's animation, sounds (`EV_TILT`, `EV_HEARD` in `draw/fx.c`), the bots' check of the balance, and the microphone in `dot/`: `app_listening()` says when to listen, `app_heard()` reports a sound. Check first whether the Dot can record while it plays; the plan is to keep the game silent while listening. Nothing may be stored or sent.
+2. **Saves on the SD card** (branch `dot6`). Written, tested on the PC (`dot/test/run.sh`), not reviewed, merged or tried on a Dot. The run now in the Dot's `/storage` must survive: look at the title only, never press Continue or New run on somebody's saved run. Its test mode loads and saves nothing, see `dot/README.md` there.
+3. **On the Dot, still to try**: a burning room, the core's pulse, tilt, the damaged-app screen, how long the start takes.
+4. **Store page**: checklist in [appdata/README.md](../appdata/README.md). Ask before publishing anything.
+5. **To hear from players**: is the lamp worth having on, are the puzzles good, does the sound still clip, is the vibration right, does the page work on a real phone.
+
+Ideas for later: an ending for wreck 5, other goals (rescue, a timer), a daily run, picking a lock by feeling its clicks, pumping air by shaking, finding north with the compass. Each needs a way to do it with buttons.
+
+## Publish the browser version
+
+`./build.sh web`, look at it with `tools/serve.py`, then upload what is in `build-web/www/` to the site `derelict`, `index.html` at the top level: as a preview first, activated once it plays. Older versions stay there to go back to.
+
+## The public repository
+
+https://github.com/LuisMars/derelict gets main's files with `tools/publish.sh "What changed"`, one commit each time, in LuisMars's name only. Never push another branch there: the working history holds old generated pictures. That history, and the branches named above, are still only on one computer.
