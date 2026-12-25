@@ -9,6 +9,7 @@ enum {
     AIR_MIN = 190, AIR_MAX = 400,
     ROUTE_PCT = 60,         /* shortest full route as a share of the starting air */
     ROUTE_PCT_MIN = 46, ROUTE_PCT_MAX = 88,
+    ROUTE_PCT_FREE = 35,    /* the same for those who play without the arrows: they have to look for the way */
     SEE_DARK2 = 26,         /* creatures see this far squared in the dark: about five tiles */
     HEAR2 = 25,             /* a step carries this far to the listener, squared */
     WAKE2 = 13,             /* searching wakes a sleeper only this near, squared */
@@ -69,7 +70,7 @@ bool cycle_check(const Graph *s);       /* never stranded, and the short arc alo
 bool cycle_fit(Game *g, const Graph *s, uint8_t cell[CY_NODES]);   /* a grid room for each node, neighbours beside */
 
 /* What a ship was built with: bits of g->built. */
-enum { ST_TIMED = 1, ST_BRIDGE = 2, ST_FUSE = 4, ST_SEEN = 8, ST_VAULT = 16, ST_HIDDEN = 32, ST_SHORTCUT = 64, ST_NESTED = 128, ST_AWAKE = 256 };
+enum { ST_TIMED = 1, ST_BRIDGE = 2, ST_FUSE = 4, ST_SEEN = 8, ST_VAULT = 16, ST_HIDDEN = 32, ST_SHORTCUT = 64, ST_NESTED = 128, ST_AWAKE = 256, ST_FREE = 512 /* with the air for no arrows */ };
 enum { PAT_TIMED, PAT_BRIDGE, PAT_FUSE, PAT_SEEN, PAT_HIDDEN, PAT_SHORTCUT, PAT_WEIGHT, PAT_N };
 void gen_counts(int wanted[PAT_N], int built[PAT_N]);   /* of the ship last built: asked for by its graph, and on its tiles */
 const Graph *gen_graph(uint8_t cell[CY_NODES]);     /* the graph of the ship last built, and the room of each node */

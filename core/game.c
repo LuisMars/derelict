@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
+#include <stdlib.h>
 #include <string.h>
 #include "internal.h"
 
@@ -923,13 +924,14 @@ Goal game_goal(const Game *g, int *gx, int *gy, int *side)
     int how = P_SHUT | P_WARY | (g->lock == L_CARD && g->keycard ? P_LOCK : 0);
     *side = -1;
     *gx = *gy = 0;
-    if (!find_near(g, WANT[goal], gx, gy) || in_room(g->room, *gx, *gy)) return goal;
-    /* Follow the way there until it leaves this room. */
+    if (!find_near(g, WANT[goal], gx, gy)) return goal;
+    /* Follow the way there until it leaves this room; it may, even to something in this room, across a gap. */
     const uint16_t *d = path_to(g, *gx, *gy, how);
     if (AT(d, g->px, g->py) == FAR) d = path_to(g, *gx, *gy, how |= P_JAM);
     if (AT(d, g->px, g->py) == FAR) d = path_to(g, *gx, *gy, how |= P_LOCK);
     int x = g->px, y = g->py;
     for (int n = 0; n < 200; n++) {
+        if (abs(x - *gx) + abs(y - *gy) <= 1) return goal;
         int next = FAR, k = -1;
         for (int i = 0; i < 4; i++) {
             int const c = step_cost(g, x + DX[i], y + DY[i], how);
@@ -1529,6 +1531,14 @@ void game_new(Game *g, const ShipPlan *p)
     for (int r = 0; r < ROOMS; r++)                     /* the medbays have their own lights, as long as there is power */
         if (g->room_kind[r] == R_MEDBAY)
             for (int y = room_y(r) + 1; y < room_y(r) + ROOM - 1; y++) for (int x = room_x(r) + 1; x < room_x(r) + ROOM - 1; x++) g->flag[y][x] |= F_LIT;
+    if (p->no_guide) { g->air = (int16_t)(g->air * ROUTE_PCT / ROUTE_PCT_FREE); g->built |= ST_FREE; }
     if (has_gear(g, U_AIR)) g->air = (int16_t)(g->air + 80);
     look(g);
+}
+
+void game_guided(Game *g)
+{
+    if (!(g->built & ST_FREE)) return;
+    g->built &= (uint16_t)~ST_FREE;
+    if (g->air > 0) g->air = (int16_t)((g->air * ROUTE_PCT_FREE + ROUTE_PCT - 1) / ROUTE_PCT);
 }

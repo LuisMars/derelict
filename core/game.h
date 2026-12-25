@@ -166,8 +166,9 @@ typedef enum { ACT_WAIT, ACT_SEARCH, ACT_TAKE, ACT_OPEN, ACT_SHUT, ACT_SHUT_BEHI
                ACT_SEALED, ACT_HIDE, ACT_HOLD, ACT_TERMINAL, ACT_TAKE_CARD, ACT_TAKE_PART, ACT_VALVE, ACT_SWITCH_ON, ACT_SWITCH_OFF,
                ACT_LEVER, ACT_BREAKER, ACT_BATON, ACT_REMOTE, ACT_PULL, ACT_EXIT, ACT_NO_EXIT, ACT_FUSE, ACT_COUNT } Act;
 
-typedef struct { uint32_t seed; uint8_t kind, danger, lock, hp, hp_max; uint16_t gear; uint8_t wreck; } ShipPlan;
+typedef struct { uint32_t seed; uint8_t kind, danger, lock, hp, hp_max; uint16_t gear; uint8_t wreck, no_guide; } ShipPlan;
 void  game_new(Game *g, const ShipPlan *p);             /* always gives a winnable ship */
+void  game_guided(Game *g);                             /* the arrows are switched on: the extra air for playing without goes */
 /* The tiles blue would hit now, for the picture. Returns how many. */
 #define PREVIEW_MAX 121
 int   game_preview(const Game *g, uint8_t x[PREVIEW_MAX], uint8_t y[PREVIEW_MAX]);

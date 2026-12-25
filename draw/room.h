@@ -1685,37 +1685,34 @@ static void draw_event(Pen *fb, const App *a, uint32_t now, int n)
 
 /* ------------------------------------------------------------ the room, from the deck up */
 
-/* The tile beside the doorway on side d, one step along the wall: `along` -1 or 1. Its middle, on screen. */
-static void beside_door(const Game *g, int d, int along, int *x, int *y)
+/* A point of the doorway on side d, on screen: u along the wall from its middle, v into the room. */
+static void at_door(const Game *g, int d, int u, int v, int *x, int *y)
 {
     int at = ROOM / 2;
     for (int i = 1; i < ROOM - 1; i++) {
         int const x_ = d == DIR_E ? ROOM - 1 : d == DIR_W ? 0 : i, y_ = d == DIR_S ? ROOM - 1 : d == DIR_N ? 0 : i;
         if (doorlike(tile_at(g, room_x(g->room) + x_, room_y(g->room) + y_))) { at = i; break; }
     }
-    *x = S.ox + (d == DIR_E ? ROOM - 1 : d == DIR_W ? 0 : at + along) * ART + HALF;
-    *y = d == DIR_S ? ROOM_END - 14 : S.oy + (d == DIR_N ? 0 : at + along) * ART + HALF;
+    *x = S.ox + (d == DIR_E ? ROOM - 1 : d == DIR_W ? 0 : at) * ART + HALF + (DX[d] ? 0 : u) - DX[d] * v;
+    *y = (d == DIR_S ? ROOM_END - 20 : S.oy + (d == DIR_N ? 0 : at) * ART + HALF) + (DX[d] ? u : 0) - DY[d] * v;
 }
 
-/* The way on: a solid amber arrow beside the door that leads there, half over the wall, so that it hides neither the
- * door nor what stands before it. */
+/* The way on: two amber chevrons in the doorway itself, walking out of the room. */
 static void goal_arrow(Pen *fb, const App *a, uint32_t now)
 {
     int const d = S.side;
     int cx, cy;
     if (d < 0 || a->g.outcome != G_PLAY) return;
-    beside_door(&a->g, d, -1, &cx, &cy);
-    int const push = a->calm ? 0 : isin((int)(now * 1024 / 1100 & 511)) * 7 / 256;
-    cx += DX[d] * (push - 13); cy += DY[d] * (push - (d == DIR_S ? 6 : 13));
-    glow(fb, cx, cy, 30, AMBER, 70);
-    for (int pass = 0; pass < 2; pass++)                            /* a black edge, then the arrow */
-        for (int k = -16; k <= 15; k++) {
-            int half = k < -1 ? 5 : 14 - k;
-            if (!pass) half += 2;
-            if (half < 0 || (pass && k == -16)) continue;
-            if (DX[d]) rect(fb, cx + DX[d] * k, cy - half, 1, 2 * half + 1, pass ? AMBER : 0);
-            else rect(fb, cx - half, cy + DY[d] * k, 2 * half + 1, 1, pass ? AMBER : 0);
-        }
+    at_door(&a->g, d, 0, 0, &cx, &cy);
+    glow(fb, cx, cy, 34, AMBER, 80);
+    int const go = a->calm ? 4 : (int)(now % 900) * 12 / 900;
+    for (int pass = 0; pass < 2; pass++)                            /* a black edge, then the chevron */
+        for (int k = 0; k < 2; k++)
+            for (int u = pass ? -12 : -14; u <= (pass ? 12 : 14); u++)
+                for (int q = pass ? 0 : -2; q < (pass ? 6 : 8); q++) {
+                    int const v = 6 - k * 13 - go + abs(u) + q;
+                    spot(fb, cx + (DX[d] ? 0 : u) - DX[d] * v, cy + (DX[d] ? u : 0) - DY[d] * v, pass ? AMBER : 0, 32);
+                }
 }
 
 /* The goal is in this room: an amber pointer bobs over it, and its light breathes. */
@@ -1729,17 +1726,18 @@ static void goal_mark(Pen *fb, const App *a, uint32_t now)
     for (int k = 0; k < 13; k++) rect(fb, sx + HALF - (13 - k), y + 2 + k, 2 * (13 - k) + 1, 1, AMBER);
 }
 
-/* Teal arrows on the wall beside a doorway: 1 to 3 of them, faster when what moves there is closer. */
-static void tracker_arrows(Pen *fb, const App *a, uint32_t now)
+/* What moves behind a door is heard through it: teal rings come out of the doorway, 1 to 3 of them, faster when it is
+ * closer. */
+static void tracker_rings(Pen *fb, const App *a, uint32_t now)
 {
     if (a->g.lamp_off) return;                  /* no power */
-    if (a->g.room_kind[a->g.room] == R_ENGINE)  /* it hears nothing here: snow beside every door */
+    if (a->g.room_kind[a->g.room] == R_ENGINE)  /* it hears nothing here: snow in every doorway */
         for (int d = 0; d < 4; d++) {
             bool door = false;
             for (int i = 1; i < ROOM - 1; i++) door |= doorlike(tile_at(&a->g, room_x(a->g.room) + (d == DIR_E ? ROOM - 1 : d == DIR_W ? 0 : i), room_y(a->g.room) + (d == DIR_S ? ROOM - 1 : d == DIR_N ? 0 : i)));
             if (!door) continue;
             int cx, cy;
-            beside_door(&a->g, d, 1, &cx, &cy);
+            at_door(&a->g, d, 0, 0, &cx, &cy);
             uint32_t const tick = a->calm ? 1 : now / 110;
             for (int v = -4; v < 4; v++) for (int u = -5; u < 5; u++) {
                 uint32_t const q = hash((uint32_t)(v * 16 + u + 99 + d * 500), tick);
@@ -1750,17 +1748,21 @@ static void tracker_arrows(Pen *fb, const App *a, uint32_t now)
         int const n = S.bars[d] > 3 ? 3 : S.bars[d];
         if (!n) continue;
         int cx, cy;
-        beside_door(&a->g, d, 1, &cx, &cy);
+        at_door(&a->g, d, 0, 0, &cx, &cy);
         unsigned const period = n == 3 ? 400 : n == 2 ? 800 : 1400;
-        uint16_t const c = a->calm || now % period < period / 2 ? TEAL : TEAL_LO;
-        for (int pass = 0; pass < 2; pass++)
-            for (int k = 0; k < n; k++)
-                for (int i = -14; i <= 14; i++) {                   /* a thin open arrowhead, unlike the goal's solid one */
-                    int const out = k * 9 - (n - 1) * 4 - abs(i) * 7 / 14 + 3;
-                    int const x = cx + (DX[d] ? DX[d] * out : i), y = cy + (DY[d] ? DY[d] * out : i);
-                    if (pass) rect(fb, x - (DX[d] != 0) * 2, y - (DY[d] != 0) * 2, DX[d] ? 5 : 1, DY[d] ? 5 : 1, c);
-                    else rect(fb, x - (DX[d] ? 4 : 2), y - (DY[d] ? 4 : 2), DX[d] ? 9 : 5, DY[d] ? 9 : 5, 0);
+        int const go = a->calm ? 5 : (int)(now % period * 11 / period);
+        for (int k = 0; k < n; k++) {
+            int const r = 15 + k * 11 + go, fade = k == n - 1 && !a->calm ? 30 - go * 2 : 30;       /* the last one dies away */
+            for (int pass = 0; pass < 2; pass++)
+                for (int q = -210; q <= 210; q += 2) {
+                    int const u = isin(q & 1023), v = icos(q & 1023);
+                    for (int e = pass ? -1 : -3; e <= (pass ? 1 : 3); e++) {
+                        if (!pass && abs(e) < 2) continue;
+                        int const pu = u * (r + e) / 256, pv = v * (r + e) / 256;
+                        spot(fb, cx + (DX[d] ? 0 : pu) - DX[d] * pv, cy + (DX[d] ? pu : 0) - DY[d] * pv, pass ? TEAL : 0, pass ? fade : fade / 2);
+                    }
                 }
+        }
     }
 }
 
@@ -1974,7 +1976,7 @@ static void draw_room(const App *a, uint32_t now, Pen *whole)
         brackets(fb, sx, sy, BLUE);
     theme_name(fb, a, now);
     goal_arrow(fb, a, now);
-    if (g->outcome == G_PLAY) tracker_arrows(fb, a, now);
+    if (g->outcome == G_PLAY) tracker_rings(fb, a, now);
     goal_mark(fb, a, now);
     for (int k = 0; k < C_KINDS; k++) if (g->c[k].on && on_screen(g, g->c[k].x, g->c[k].y, &sx, &sy)) creature_marks(fb, a, now, k);
     int const up = a->calm ? 999 : (int)since(now, S.room_ms);

@@ -12,6 +12,14 @@ static const char *const NAME[KINDS] = { "walker", "runner", "trapper", "sneak" 
 #define MV(d) ((Action){ A_MOVE, (uint8_t)(d), 0 })
 #define NONE ((Action){ A_NONE, 0, 0 })
 
+/* What it knows of the ship: all of it; what it has seen, and the arrow; only what it has seen. */
+enum { EYES_ALL, EYES_ARROW, EYES_NONE };
+static int s_eyes;
+static int s_side = -1;     /* where the arrow points: a side of this room, or -1: it is in here, at */
+static int s_ax, s_ay;
+static Goal s_goal;
+static int s_tx, s_ty;      /* the unopened door it is on its way to */
+
 static bool s_slip;         /* this turn it does not notice the danger, as people do */
 
 static bool hot(const Game *g, int x, int y)        /* about to be struck, scalded or shocked */
@@ -46,12 +54,12 @@ static Action towards(const Game *g, int x, int y, int how)
     }
     if (dir < 0) return NONE;
     int const t = g->tile[g->py + DY[dir]][g->px + DX[dir]];
-    if (g->dir == dir && !walkable(t) && t != T_DOOR_SHUT && t != T_DOOR_BOLTED && t != T_BOX && t != T_BARREL) return (Action){ A_ACT, 0, 0 };
+    if (g->dir == dir && !walkable(t) && t != T_VOID && t != T_DOOR_SHUT && t != T_DOOR_BOLTED && t != T_BOX && t != T_BARREL) return (Action){ A_ACT, 0, 0 };
     return MV(dir);
 }
 
 /* The box that lies in line with the plate: get behind it and push. */
-static Action weigh_down(const Game *g, int wx, int wy)
+static Action push_box(const Game *g, int wx, int wy)
 {
     for (int d = 0; d < 4; d++) {
         for (int k = 1; k < 8; k++) {
@@ -68,6 +76,13 @@ static Action weigh_down(const Game *g, int wx, int wy)
             if (t != T_FLOOR && t != T_PLATE) break;
         }
     }
+    return NONE;
+}
+
+static Action weigh_down(const Game *g, int wx, int wy)
+{
+    Action const push = push_box(g, wx, wy);
+    if (push.type) return push;
     for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++)                    /* or break in */
         if (g->tile[y][x] == T_DOOR_LOCKED) return towards(g, x, y, P_SHUT);
     return NONE;
@@ -94,13 +109,92 @@ static Action bridge_gap(const Game *g, int gx, int gy)
     return NONE;
 }
 
+/* The ship as remembered: everything never seen is void. Consoles are not read. */
+static const Game *remembered(const Game *g)
+{
+    static Game m;
+    m = *g;
+    for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++) {
+        if (g->flag[y][x] & F_SEEN) continue;
+        m.tile[y][x] = T_VOID;
+        m.data[y][x] = m.fire[y][x] = m.steam[y][x] = 0;
+    }
+    return &m;
+}
+
+static int steps_to(const Game *m, int x, int y, int how) { return AT(path_to(m, x, y, how), m->px, m->py); }
+
+static bool unopened(const Game *m, int x, int y)      /* a door with nothing known behind it */
+{
+    if (!is_door(m->tile[y][x]) || m->tile[y][x] == T_DOOR_SEALED) return false;
+    for (int k = 0; k < 4; k++) {
+        int const nx = x + DX[k], ny = y + DY[k];
+        if (nx >= 0 && ny >= 0 && nx < WORLD && ny < WORLD && !(m->flag[ny][nx] & F_SEEN)) return true;
+    }
+    return false;
+}
+
+static bool nearest(const Game *m, int tile, int how, int *gx, int *gy)
+{
+    int best = FAR;
+    for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++) {
+        if (m->tile[y][x] != tile) continue;
+        int const d = steps_to(m, x, y, how);
+        if (d < best) { best = d; *gx = x; *gy = y; }
+    }
+    return best != FAR;
+}
+
+/* game_goal() for somebody who has to find the way: what is in sight or remembered, else the arrow, else the
+ * nearest door not tried yet. */
+static Goal seek(const Game *m, int *gx, int *gy, int *side)
+{
+    int const how = P_SHUT | P_JAM | P_CAREFUL | (m->lock == L_CARD && m->keycard ? P_LOCK : 0);
+    bool live = false;
+    *side = -1;
+    if (s_eyes == EYES_ARROW && !m->lamp_off && s_side >= 0 && door_of(m, m->room, s_side, gx, gy)) {
+        *side = s_side;
+        if (m->px == *gx && m->py == *gy) { *gx += DX[s_side]; *gy += DY[s_side]; }
+        return m->part ? GOAL_EXIT : GOAL_PART;
+    }
+    if (s_eyes == EYES_ARROW && !m->lamp_off && s_side < 0 && in_room(m->room, s_ax, s_ay) && steps_to(m, s_ax, s_ay, how) != FAR) {
+        *gx = s_ax; *gy = s_ay;
+        return s_goal;
+    }
+    if (m->part) { if (nearest(m, T_AIRLOCK, how, gx, gy)) return GOAL_EXIT; }
+    else {
+        for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++) live |= m->tile[y][x] == T_CABLE && m->data[y][x] == CABLE_STEADY;
+        if (live && nearest(m, T_FUSE, how, gx, gy)) return GOAL_FUSE;
+        if (nearest(m, T_PART, how, gx, gy)) return GOAL_PART;
+        if (nearest(m, T_CARD, how, gx, gy)) return GOAL_CARD;
+        if (nearest(m, T_BREAKER, how, gx, gy)) return GOAL_BREAKER;
+        if (nearest(m, T_WEIGHT, how, gx, gy) && push_box(m, *gx, *gy).type) return GOAL_WEIGHT;
+    }
+    if (!(m->px == s_tx && m->py == s_ty) && unopened(m, s_tx, s_ty) && steps_to(m, s_tx, s_ty, how) != FAR) { *gx = s_tx; *gy = s_ty; return GOAL_CARD; }
+    int best = FAR;
+    for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++) {
+        if (!unopened(m, x, y)) continue;
+        int const d = steps_to(m, x, y, how);
+        if (d < best) { best = d; *gx = x; *gy = y; }
+    }
+    if (best != FAR) {
+        s_tx = *gx; s_ty = *gy;
+        if (m->px == *gx && m->py == *gy)               /* standing in it: through */
+            for (int k = 0; k < 4; k++) if (!(m->flag[m->py + DY[k]][m->px + DX[k]] & F_SEEN)) { *gx += DX[k]; *gy += DY[k]; break; }
+        return GOAL_CARD;
+    }
+    if (nearest(m, T_DOOR_LOCKED, P_SHUT | P_JAM, gx, gy)) return GOAL_CARD;        /* nothing left to look at: break in */
+    *gx = m->px; *gy = m->py;
+    return GOAL_CARD;
+}
+
 static int s_away;          /* turns to leave the doors just slammed alone */
 
 static Action think(const Game *g, Kind kind)
 {
     int const unlock = g->lock == L_CARD && g->keycard ? P_LOCK : 0;         /* they solve the lock, they don't break it */
     int gx, gy, side, open = P_SHUT | unlock;
-    Goal const goal = game_goal(g, &gx, &gy, &side);
+    Goal const goal = s_eyes == EYES_ALL ? game_goal(g, &gx, &gy, &side) : seek(g, &gx, &gy, &side);
     if (game_hunted(g)) s_away = 10;
     else if (s_away) { s_away--; if (kind != WALKER && AT(path_to(g, gx, gy, unlock), g->px, g->py) != FAR) open = unlock; }
     const Creature *near = NULL;
@@ -205,16 +299,18 @@ int main(int argc, char **argv)
 {
     int const runs = argc > 1 ? atoi(argv[1]) : 100, only = argc > 2 ? atoi(argv[2]) : -1, risky = argc > 3 ? atoi(argv[3]) : 0,
         slips = argc > 4 ? atoi(argv[4]) : 20;          /* in a hundred turns */
+    s_eyes = argc > 5 ? atoi(argv[5]) : EYES_ALL;
     static App a;
     for (int kind = 0; kind < KINDS; kind++) {
         if (only >= 0 && kind != only) continue;
         int tried[SHIPS] = { 0 }, won[SHIPS] = { 0 }, trap = 0, caught = 0, air = 0, stuck = 0, turns = 0, ships = 0, seen = 0, hits = 0,
-            kills = 0, salvage = 0;
+            kills = 0, salvage = 0, left = 0, wins = 0, rooms = 0;
         uint32_t t = 1000, dice = 7;
         for (int s = 0; s < runs; s++) {
             Events ev = { 0 };
             app_init(&a);
-            a.asked = 1;                                /* about the arrows: they know the way */
+            a.asked = 1;                                /* about the arrows */
+            a.no_guide = s_eyes == EYES_NONE;
             app_press(&a, B_BLUE, t += 5000, (uint32_t)s * 7919U + 3U, &ev);
             int idle = 0;
             tried[0]++;
@@ -231,7 +327,8 @@ int main(int argc, char **argv)
                         for (int i = 0; i < C_KINDS; i++) about |= game_visible(&a.g, &a.g.c[i]);
                         if (about != a.g.lamp_off) game_lamp(&a.g);
                     }
-                    Action act = think(&a.g, kind == SNEAK ? WALKER : (Kind)kind);
+                    if (s_eyes == EYES_ARROW) s_goal = game_goal(&a.g, &s_ax, &s_ay, &s_side);
+                    Action act = think(s_eyes == EYES_ALL ? &a.g : remembered(&a.g), kind == SNEAK ? WALKER : (Kind)kind);
                     s_slip = false;
                     if (!act.type) act = (Action){ A_WAIT, 0, 0 };
                     if (idle > 6) act = dice >> 29 ? MV(dice >> 27 & 3) : (Action){ A_ACT, 0, 0 };
@@ -254,6 +351,8 @@ int main(int argc, char **argv)
                     ships++;
                     turns += a.g.turn;
                     salvage += a.g.salvage;
+                    for (int i = 0; i < ROOMS; i++) rooms += a.g.room_kind[i] && a.g.flag[room_y(i) + 1][room_x(i) + 1] & F_SEEN;
+                    if (a.g.outcome == G_WON) { left += a.g.air; wins++; }
                     if (a.g.outcome == G_WON) won[a.v.ship]++;
                     else if (a.g.outcome == G_DEAD_AIR) air++;
                     else if (a.g.killer < C_KINDS) caught++;
@@ -274,11 +373,11 @@ int main(int argc, char **argv)
                 }
             }
         }
-        printf("%-8s ship won %%", NAME[kind]);
+        printf("%s %-8s ship won %%", (const char *[]){ "knows", "arrow", "blind" }[s_eyes], NAME[kind]);
         for (int i = 0; i < SHIPS; i++) printf(" %3d", tried[i] ? won[i] * 100 / tried[i] : 0);
-        printf(" | home %2d%% | a ship: %3d turns, seen %.1f, hit %.1f, kills %.2f, salvage %d | ends: caught %d air %d trap %d stuck %d\n",
+        printf(" | home %2d%% | a ship: %3d turns, seen %.1f, hit %.1f, kills %.2f, salvage %d | ends: caught %d air %d trap %d stuck %d | rooms %.1f, air left %d\n",
                won[SHIPS - 1] * 100 / runs, turns / (ships ? ships : 1), (double)seen / ships, (double)hits / ships, (double)kills / ships,
-               salvage / (ships ? ships : 1), caught, air, trap, stuck);
+               salvage / (ships ? ships : 1), caught, air, trap, stuck, (double)rooms / (ships ? ships : 1), left / (wins ? wins : 1));
     }
     return 0;
 }

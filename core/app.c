@@ -93,8 +93,9 @@ const char *app_note(const App *a)
                 : c <= a->g.slots ? ITEM[a->g.pack[c - 1] % IT_COUNT] : c == a->g.slots + 1 ? "Stuns. Sets off barrels. Very loud."
                 : c == a->g.slots + 2 ? "Where you have been." : "Your run is kept.";
         case SCR_SETTINGS:
+            if (c == 4 && !a->no_guide) return "They point the way. Off: more air.";
             return c < 5 ? SET[c] : c == 5 && a->has_sense ? "Tilt to look further, turn to listen." : "Tips appear again as you play.";
-        case SCR_CONFIRM: return !a->asking ? "The run you have will be lost." : c ? "Harder. Find the way by the map." : "They point the way to your goal.";
+        case SCR_CONFIRM: return !a->asking ? "The run you have will be lost." : c ? "You find the way, with more air." : "They point the way to your goal.";
         case SCR_ROUTE: {
             static const char *const KIND[K_COUNT] = { "Boxes to push. Floors that give way.", "Barrels, steam, and oil that burns.",
                 "Medkits. Water and loose cables. Sleepers.", "Shock plates, mines and rounds.", "No lights, little air. Double salvage." };
@@ -252,7 +253,7 @@ static const char *hint(App *a)
         [H_STALKER] = "A stalker. Stay out of its sight.", [H_CRAWLER] = "A crawler. It moves through vents.",
         [H_SLEEP] = "Asleep. Noise wakes it.", [H_HURT] = "Red button: use a medkit.", [H_AIRLESS] = "No air here. Turns cost triple.",
         [H_OIL] = "Oil. Any spark sets it on fire.", [H_PLATES] = "A switch makes these plates live.",
-        [H_TRACK] = "Teal arrows: it moves there.", [H_BREACH] = "Kills all in this room.", [H_VALVE] = "Scalds the marked line.",
+        [H_TRACK] = "Teal rings: it moves there.", [H_BREACH] = "Kills all in this room.", [H_VALVE] = "Scalds the marked line.",
         [H_SWITCH] = "Shocks all on the plates.", [H_BARREL] = "Push it. Shoot it. Boom.", [H_WEIGHT] = "Push the box onto the plate.",
         [H_BOX] = "Walk into boxes to push.", [H_TERM] = "Runs the ship.", [H_LOCKER] = "Hide here if unseen.",
         [H_CRATE] = "Loot, but noisy.", [H_BREAKER] = "Opens the core door.", [H_LOCKED] = "Force it, or do its task.",
@@ -388,7 +389,7 @@ static void restock(Voyage *v)
 static void board(App *a, int kind, int danger, int lock, uint32_t now)
 {
     ShipPlan const p = { .seed = roll(&a->v, 0x0FFFFFFF) + 1, .kind = (uint8_t)kind, .danger = (uint8_t)danger, .lock = (uint8_t)lock,
-                         .hp = a->v.hp, .hp_max = a->v.hp_max, .gear = a->v.gear, .wreck = a->v.ship };
+                         .hp = a->v.hp, .hp_max = a->v.hp_max, .gear = a->v.gear, .wreck = a->v.ship, .no_guide = a->no_guide };
     game_new(&a->g, &p);
     a->has_game = 1;
     a->dirty = 1;
@@ -481,7 +482,7 @@ static void choose(App *a, uint32_t now, uint32_t entropy, Events *ev)
             else if (c == 1) a->vibrate = !a->vibrate;
             else if (c == 2) a->contrast = !a->contrast;
             else if (c == 3) a->calm = !a->calm;
-            else if (c == 4) { a->no_guide = !a->no_guide; a->asked = 1; }
+            else if (c == 4) { a->no_guide = !a->no_guide; a->asked = 1; if (!a->no_guide) game_guided(&a->g); }
             else if (c == 5 && a->has_sense) { a->sense_off = !a->sense_off; a->sweep = 0; game_lean(&a->g, 0); }
             else { memset(a->told, 0, sizeof a->told); memset(a->told_here, 0, sizeof a->told_here); memset(a->first_here, 0, sizeof a->first_here); a->cursor = 0; }
             a->dirty = 1;

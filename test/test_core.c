@@ -424,6 +424,37 @@ static void ships(int count)
            (double)rooms / count, kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], locks[0], locks[1], locks[2]);
 }
 
+/* No arrow means: it is in this room, and you can get to it without leaving. From every tile you could stand on. */
+static void arrow_leads_round(int count)
+{
+    enum { HOW = P_SHUT | P_JAM | P_LOCK };
+    static Game g, only;
+    int round = 0;
+    for (int s = 0; s < count; s++) {
+        game_new(&g, &(ShipPlan){ .seed = (uint32_t)s * 7919U + 3U, .danger = 1, .lock = (uint8_t)(s % L_COUNT), .wreck = (uint8_t)(s % 5) });
+        int x, y, side;
+        game_goal(&g, &x, &y, &side);
+        int const r = room_of(x, y);
+        only = g;                                       /* the ship with nothing but that room */
+        for (int j = 0; j < WORLD; j++) for (int i = 0; i < WORLD; i++) if (!in_room(r, i, j)) only.tile[j][i] = T_VOID;
+        g.room = (uint8_t)r;
+        for (int j = room_y(r) + 1; j < room_y(r) + ROOM - 1; j++)
+            for (int i = room_x(r) + 1; i < room_x(r) + ROOM - 1; i++) {
+                if (!walkable(g.tile[j][i])) continue;
+                g.px = (uint8_t)i; g.py = (uint8_t)j;
+                int gx, gy;
+                game_goal(&g, &gx, &gy, &side);
+                if (gx != x || gy != y) continue;       /* from here something else comes first */
+                bool const here = AT(path_to(&only, x, y, HOW), i, j) != FAR, at_all = AT(path_to(&g, x, y, HOW), i, j) != FAR;
+                if (here || !at_all) continue;
+                round++;
+                assert(side >= 0);
+            }
+    }
+    printf("the arrow leads round a gap from %d tiles on %d ships\n", round, count);
+    assert(round > 0);
+}
+
 /* Somebody who only follows the arrow, on first wrecks: it must never lead to a door that has to be broken, and lead home in time. */
 static void follow_the_arrow(int count)
 {
@@ -830,6 +861,23 @@ int main(void)
         l.outcome = G_PLAY; game_do(&l, (Action){ A_WAIT, 0, 0 }, &e);
         assert(WAY(P_SHUT | P_JAM | (l.keycard ? P_LOCK : 0)));
 #undef WAY
+    }
+    arrow_leads_round(200);
+    for (uint32_t seed = 1; seed < 60; seed++) {        /* no arrows: the same ship with more air, until they are switched on */
+        static Game with, without;
+        ShipPlan p = { .seed = seed, .danger = 1, .gear = seed & 1 ? 1U << U_AIR : 0 };
+        game_new(&with, &p);
+        p.no_guide = 1;
+        game_new(&without, &p);
+        assert(without.air > with.air + 80 && !memcmp(with.tile, without.tile, sizeof with.tile));
+        int const more = without.air;
+        game_guided(&without);
+        int const less = without.air;
+        assert(less < more && less >= with.air - 80 && less <= with.air + 1);
+        game_guided(&without);                          /* only once */
+        assert(without.air == less);
+        game_guided(&with);
+        assert(with.air < more);
     }
     follow_the_arrow(150);
     wrecks(450);
