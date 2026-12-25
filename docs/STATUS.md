@@ -2,19 +2,25 @@
 
 25 December 2026. Keep this current: whoever continues starts here.
 
+What happened so far, and what went wrong, is in [HISTORY.md](HISTORY.md).
+
 ## Works
 
 PC, browser (https://derelict.luismars.com) and Kode Dot. The Dot still has the build of 24 December, 23:26: none of the later changes were built for it or tried on it. Run `dot/check.sh` first, for size and memory.
 
 Six creatures, drawn at random from the ship's seed (`creatures_of()` in `core/gen.c`): any on any wreck, one to three aboard; the sleeper and the mimic only wait, so alone they bring another. Saves are version 8 and version 7 still loads. The stalker is felt to be close to a known film monster; the idea for a redesign is a lost crew member in a bleached, too tall suit.
 
+Checked last on 25 December 2026, at commit b2a788c: all five test programs on Linux; two bots under the address and undefined-behaviour sanitizers; the Dot's packed tables; the Dot build (3,075,280 bytes, 185,284 bytes of fast memory left, never run on a device); the browser version; and the Windows and Linux packages (GitHub run 51698523467, public commit 72aabb5: 5 of 5 tests on both, the test picture equal to this computer's). Nobody has yet played the Windows version in a real window with sound.
+
 ## Unfinished, in order
+
+**Release 0.9.1.** The 0.9.0 download still has the broken locks; the packages of that run are ready to be released. Wait for the owner's word.
 
 **First: how hard is it really?** The owner finds it too easy with the arrows, and expects that without them the exploring alone eats the air. The bots in `test/bots.c` can't tell: they know the way (`game_goal()`, `path_to()` over the whole ship). Write players that know only what they have seen (`F_SEEN`, `P_KNOWN`), look for doors and rooms, and remember the map; one that follows the arrow, one without. Then set the air (`ROUTE_PCT` and its limits in `core/internal.h`) and the creatures by them, perhaps one amount with arrows and one without. Until 25 December 2026 solving the breakers or the weight didn't open the door on 97 of 100 ships, and every measurement before that is of players who broke in. Since then the old bots get home from a voyage less often (about 200 turns a ship instead of 157). With `ROUTE_PCT` 50 they reached 58, 18, 40 and 70 of 100 (walker, runner, trapper, sneak).
 
 0. **Sounds for the listener and the mimic.** They borrow the others'. The listener's stilts should creak, so that it is heard before it is seen; the mimic's lid should click.
-1. **Tip the deck, hold your breath** (branch `sense`). Rules and tests are written: in a cargo bay everything loose slides the way you tilt, or by a control on the wall; hiding in a locker, a sound you make is heard, if you allowed the microphone. Missing: the control's picture (`T_TILT`), the slide's animation, sounds (`EV_TILT`, `EV_HEARD` in `draw/fx.c`), the bots' check of the balance, and the microphone in `dot/`: `app_listening()` says when to listen, `app_heard()` reports a sound; the listener should then come too, see `footsteps()` in `core/game.c`. Check first whether the Dot can record while it plays; the plan is to keep the game silent while listening. Nothing may be stored or sent.
-2. **Saves on the SD card** (branch `dot6`). Written, tested on the PC (`dot/test/run.sh`), not reviewed, merged or tried on a Dot. The run now in the Dot's `/storage` must survive: look at the title only, never press Continue or New run on somebody's saved run. Its test mode loads and saves nothing, see `dot/README.md` there.
+1. **Tip the deck, hold your breath** (branch `sense`, 28 commits behind main; merging it conflicts in `test/test_core.c` only, and `T_TILT` has to stay after the tiles main has). Rules and tests are written: in a cargo bay everything loose slides the way you tilt, or by a control on the wall; hiding in a locker, a sound you make is heard, if you allowed the microphone. Missing: the control's picture (`T_TILT`), the slide's animation, sounds (`EV_TILT`, `EV_HEARD` in `draw/fx.c`), the bots' check of the balance, and the microphone in `dot/`: `app_listening()` says when to listen, `app_heard()` reports a sound; the listener should then come too, see `footsteps()` in `core/game.c`. Check first whether the Dot can record while it plays; the plan is to keep the game silent while listening. Nothing may be stored or sent.
+2. **Saves on the SD card** (branch `dot6`, merges into main without conflicts). Written, tested on the PC (`dot/test/run.sh`), not reviewed, merged or tried on a Dot. The run now in the Dot's `/storage` must survive: look at the title only, never press Continue or New run on somebody's saved run. Its test mode loads and saves nothing, see `dot/README.md` there.
 3. **On the Dot, still to try**: a burning room, the core's pulse, tilt, the damaged-app screen, how long the start takes.
 4. **Store page**: checklist in [appdata/README.md](../appdata/README.md). Ask before publishing anything.
 5. **To hear from players**: is the lamp worth having on, are the puzzles good, does the sound still clip, is the vibration right, does the page work on a real phone.
