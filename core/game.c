@@ -454,28 +454,39 @@ static void hazards(Game *g, Events *ev)
 }
 
 /* The core door, while its lock is a pressure plate. */
+/* The door the ship's lock holds: there is one, on the core room or some rooms before it. One the weight holds open counts. */
+static bool barred_door(const Game *g, int *dx, int *dy)
+{
+    for (int y = 0; y < WORLD; y++)
+        for (int x = 0; x < WORLD; x++)
+            if (g->tile[y][x] == T_DOOR_LOCKED || (g->tile[y][x] == T_DOOR_OPEN && g->data[y][x] == 0x80)) { *dx = x; *dy = y; return true; }
+    return false;
+}
+
 static void weigh(Game *g, Events *ev)
 {
-    if (g->lock != L_WEIGHT) return;
+    if (g->lock != L_WEIGHT || g->part) return;             /* with the core in hand it stays as it is */
     bool down = false;
-    for (int y = 0; y < WORLD; y++)
-        for (int x = 0; x < WORLD; x++) {
-            int const t = g->tile[y][x];
-            down |= t == T_WEIGHT_BOX || t == T_WEIGHT_BARREL || (t == T_WEIGHT && (at(g, x, y) || (g->px == x && g->py == y)));
+    int wx = 0, wy = 0, x, y;
+    for (int ty = 0; ty < WORLD; ty++)
+        for (int tx = 0; tx < WORLD; tx++) {
+            int const t = g->tile[ty][tx];
+            if (t != T_WEIGHT && t != T_WEIGHT_BOX && t != T_WEIGHT_BARREL) continue;
+            wx = tx;
+            wy = ty;
+            down |= t != T_WEIGHT || at(g, tx, ty) || (g->px == tx && g->py == ty);
         }
-    for (int d = 0; d < 4; d++) {
-        int x, y;
-        if (!door_of(g, g->part_room, d, &x, &y)) continue;
-        if (down && g->tile[y][x] == T_DOOR_LOCKED) {
-            g->tile[y][x] = T_DOOR_OPEN;
-            emit_at(ev, EV_WEIGHT, 1, x, y, 0);
-            say(ev, "The core door is held open.");
-        } else if (!down && g->data[y][x] == 0x80 && g->tile[y][x] == T_DOOR_OPEN && !at(g, x, y)
-                   && !(g->px == x && g->py == y) && !in_room(g->part_room, g->px, g->py)) {
-            g->tile[y][x] = T_DOOR_LOCKED;
-            emit_at(ev, EV_WEIGHT, 0, x, y, 0);
-        }
-        if (g->tile[y][x] == T_DOOR_OPEN && down && !g->part) g->data[y][x] = 0x80;     /* held, not unlocked */
+    if (!barred_door(g, &x, &y)) return;
+    if (down && g->tile[y][x] == T_DOOR_LOCKED) {
+        g->tile[y][x] = T_DOOR_OPEN;
+        g->data[y][x] = 0x80;                               /* held, not unlocked */
+        emit_at(ev, EV_WEIGHT, 1, x, y, 0);
+        say(ev, "The core door is held open.");
+    } else if (!down && g->tile[y][x] == T_DOOR_OPEN && !at(g, x, y) && !(g->px == x && g->py == y)) {
+        g->tile[y][x] = T_DOOR_LOCKED;
+        if (AT(path_to(g, wx, wy, P_SHUT | P_JAM), g->px, g->py) == FAR) { g->tile[y][x] = T_DOOR_OPEN; return; }     /* never locks you in */
+        g->data[y][x] = 0;
+        emit_at(ev, EV_WEIGHT, 0, x, y, 0);
     }
 }
 
@@ -896,8 +907,9 @@ static void end_turn(Game *g, Events *ev)
 
 Goal game_goal(const Game *g, int *gx, int *gy, int *side)
 {
-    bool locked = false;
-    for (int d = 0, x, y; d < 4; d++) locked |= door_of(g, g->part_room, d, &x, &y) && g->tile[y][x] == T_DOOR_LOCKED;
+    /* The lock need not be on the core room's own door: it is wherever there is no way on without opening it. */
+    int cx, cy;
+    bool const locked = !g->part && find_near(g, T_PART, &cx, &cy) && AT(path_to(g, cx, cy, P_SHUT | P_JAM), g->px, g->py) == FAR;
     Goal goal = g->part ? GOAL_EXIT : !locked || (g->lock == L_CARD && g->keycard) ? GOAL_PART
         : g->lock == L_CARD ? GOAL_CARD : g->lock == L_BREAKERS ? GOAL_BREAKER : GOAL_WEIGHT;
     int fx, fy;
@@ -906,13 +918,16 @@ Goal game_goal(const Game *g, int *gx, int *gy, int *side)
         for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++) live |= g->tile[y][x] == T_CABLE && g->data[y][x] == CABLE_STEADY;
     if (live && find_near(g, T_FUSE, &fx, &fy)) goal = GOAL_FUSE;
     static const uint8_t WANT[] = { T_CARD, T_BREAKER, T_WEIGHT, T_PART, T_AIRLOCK, T_FUSE };
-    int how = P_SHUT | P_LOCK;
+    /* The way a careful newcomer would go: round what scalds and shocks, and never through a door that has to be broken
+     * while there is another. */
+    int how = P_SHUT | P_WARY | (g->lock == L_CARD && g->keycard ? P_LOCK : 0);
     *side = -1;
     *gx = *gy = 0;
     if (!find_near(g, WANT[goal], gx, gy) || in_room(g->room, *gx, *gy)) return goal;
     /* Follow the way there until it leaves this room. */
     const uint16_t *d = path_to(g, *gx, *gy, how);
     if (AT(d, g->px, g->py) == FAR) d = path_to(g, *gx, *gy, how |= P_JAM);
+    if (AT(d, g->px, g->py) == FAR) d = path_to(g, *gx, *gy, how |= P_LOCK);
     int x = g->px, y = g->py;
     for (int n = 0; n < 200; n++) {
         int next = FAR, k = -1;
@@ -1308,9 +1323,10 @@ static bool act(Game *g, Events *ev)
             emit_at(ev, EV_BREAKER, 0, x, y, 0);
             noise(g, x, y, 1, false, NULL, ev);
             say(ev, g->breakers ? "One breaker to go." : "The core door unlocks!");
-            if (!g->breakers)
-                for (int d = 0, dx, dy; d < 4; d++)
-                    if (door_of(g, g->part_room, d, &dx, &dy) && g->tile[dy][dx] == T_DOOR_LOCKED) g->tile[dy][dx] = T_DOOR_SHUT;
+            {
+                int dx, dy;
+                if (!g->breakers && barred_door(g, &dx, &dy)) g->tile[dy][dx] = T_DOOR_SHUT;
+            }
             return true;
         case ACT_BATON: {
             Creature *c = at(g, x, y);

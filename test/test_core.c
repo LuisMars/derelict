@@ -424,6 +424,45 @@ static void ships(int count)
            (double)rooms / count, kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], locks[0], locks[1], locks[2]);
 }
 
+/* Somebody who only follows the arrow, on first wrecks: it must never lead to a door that has to be broken, and lead home in time. */
+static void follow_the_arrow(int count)
+{
+    static Game g;
+    int home = 0;
+    enum { HOW = P_SHUT | P_LOCK | P_JAM | P_WARY };
+    for (int s = 0; s < count; s++) {
+        game_new(&g, &(ShipPlan){ .seed = (uint32_t)s * 7919U + 3U, .danger = 1, .lock = L_CARD });
+        for (int i = 0; i < C_KINDS; i++) g.c[i].on = 0;
+        for (int t = 0; t < 900 && g.outcome == G_PLAY; t++) {
+            int x, y, side, d = -1, best = FAR;
+            Goal const goal = game_goal(&g, &x, &y, &side);
+            assert(g.part ? goal == GOAL_EXIT : true);
+            if (side >= 0) {
+                assert(door_of(&g, g.room, side, &x, &y));
+                int const door = g.tile[y][x];
+                assert(door != T_DOOR_JAMMED && door != T_DOOR_SEALED && (door != T_DOOR_LOCKED || g.keycard));
+            }
+            const uint16_t *m = path_to(&g, x, y, HOW);
+            if (g.px == x && g.py == y) d = side;
+            else for (int k = 0; k < 4; k++) {
+                int const nx = g.px + DX[k], ny = g.py + DY[k], c = step_cost(&g, nx, ny, HOW);
+                if (nx == x && ny == y) { d = k; break; }
+                if (c && AT(m, nx, ny) != FAR && AT(m, nx, ny) + c < best) { best = AT(m, nx, ny) + c; d = k; }
+            }
+            assert(d >= 0);
+            int const nx = g.px + DX[d], ny = g.py + DY[d], q = g.tile[ny][nx];
+            bool const step = walkable(q) || q == T_DOOR_SHUT || q == T_DOOR_BOLTED || q == T_DOOR_LOCKED;
+            Events ev = { 0 };
+            if (game_hazard(&g, nx, ny) == 2) { game_do(&g, (Action){ A_WAIT, 0, 0 }, &ev); continue; }
+            if (step || g.dir != d) game_do(&g, (Action){ A_MOVE, (uint8_t)d, 0 }, &ev);
+            if (!step) game_do(&g, (Action){ A_ACT, 0, 0 }, &ev);
+        }
+        home += g.outcome == G_WON;
+    }
+    printf("following the arrow: home from %d of %d first wrecks\n", home, count);
+    assert(home * 100 >= count * 97);
+}
+
 /* Ships of every wreck of a voyage: both proofs, and what they were built with. */
 static void wrecks(int count)
 {
@@ -642,6 +681,39 @@ static void app(void)
     TAP(8, 8); PASS(60); assert(abs(a.g.px - 8) + abs(a.g.py - 8) == 1 && game_act(&a.g) == ACT_VALVE && !a.going);
     TAP(8, 8); assert(a.g.flag[8][8] & F_OPEN);
     PASS(5); a.g.steam[8][7] = 0; TAP(2, 2); PASS(4); assert(a.going); put(&a.g, C_STALKER, 9, 1, S_HUNT); PASS(8); assert(!a.going);
+    {   /* A tapped door is walked through: from afar, from beside it, and hunted with one more tap in the doorway. */
+        static App keep; int far_ = 0, near_ = 0, chased = 0;
+        for (int s = 0; s < 40; s++) {
+            app_init(&a); ev = (Events){ 0 }; app_touch(&a, 200, 300, 1, t += 500, 1000U + (uint32_t)s * 77U, &ev);
+            for (int i = 0; i < C_KINDS; i++) a.g.c[i].on = 0;
+            keep = a;
+            int const r = a.g.room;
+            for (int d = 0; d < 4; d++) {
+                int const dx = d == DIR_W ? 0 : d == DIR_E ? ROOM - 1 : -1, dy = d == DIR_N ? 0 : d == DIR_S ? ROOM - 1 : -1;
+                for (int k = 1; k < ROOM - 1; k++) {
+                    int const x = dx < 0 ? k : dx, y = dy < 0 ? k : dy, wx = room_x(r) + x, wy = room_y(r) + y, bx = wx + DX[d], by = wy + DY[d];
+                    a = keep;
+                    int const door = a.g.tile[wy][wx];
+                    if ((door != T_DOOR_SHUT && door != T_DOOR_OPEN) || a.g.tile[by][bx] != T_FLOOR || a.g.tile[wy - DY[d]][wx - DX[d]] != T_FLOOR) continue;
+                    a.g.flag[wy][wx] |= F_SEEN;
+                    if (abs(a.g.px - wx) + abs(a.g.py - wy) > 1) {
+                        TAP(x, y); PASS(150);
+                        if (a.g.px == bx && a.g.py == by) { assert(a.g.room != r && !a.going); far_++; }
+                        else assert(ev.msg || a.msg);                                   /* it stopped, and says why */
+                    }
+                    a = keep; a.g.px = (uint8_t)(wx - DX[d]); a.g.py = (uint8_t)(wy - DY[d]); look(&a.g);
+                    TAP(x, y); PASS(12); assert(a.g.px == bx && a.g.py == by && a.g.room != r && !a.going); near_++;
+                    a = keep; a.g.px = (uint8_t)(wx - DX[d]); a.g.py = (uint8_t)(wy - DY[d]);
+                    put(&a.g, C_STALKER, room_x(r) + 5, room_y(r) + 5, S_HUNT)->stun = 9; look(&a.g);
+                    TAP(x, y); PASS(12); assert(a.g.px == wx && a.g.py == wy && !a.going);          /* no walking blind when hunted */
+                    TAP(x, y); assert(a.g.px == bx && a.g.py == by && a.g.room != r); chased++;
+                }
+            }
+        }
+        printf("doors tapped: %d from afar, %d from beside, %d hunted\n", far_, near_, chased);
+        assert(far_ > 20 && near_ > 40);
+        app_init(&a); ev = (Events){ 0 }; app_touch(&a, 200, 300, 1, t += 500, 42, &ev); stage(&a.g);
+    }
     a.g.c[0].on = 0; app_touch(&a, 0, 0, HIT_STATUS, t += 500, 1, &ev); assert(a.screen == SCR_PACK);
     app_touch(&a, 0, 0, a.g.slots + 2, t += 500, 1, &ev); assert(a.screen == SCR_MAP);
     app_touch(&a, 0, 0, HIT_NONE, t += 500, 1, &ev); assert(a.screen == SCR_PLAY);
@@ -736,6 +808,30 @@ int main(void)
     bands();
     graphs(450);
     ships(450);
+    /* Solving a lock opens the way to the core, wherever its door is, on every kind of ship. */
+    for (int s = 0; s < 180; s++) {
+        static Game l; Events e = { 0 };
+        game_new(&l, &(ShipPlan){ .seed = (uint32_t)s * 7919U + 11U, .kind = (uint8_t)(s % K_COUNT), .danger = 1, .lock = (uint8_t)(s % L_COUNT), .wreck = (uint8_t)(s / 3 % 5) });
+        for (int i = 0; i < C_KINDS; i++) l.c[i].on = 0;
+        int cx = 0, cy = 0, sx = l.px, sy = l.py;
+        for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++) if (l.tile[y][x] == T_PART) { cx = x; cy = y; }
+#define WAY(HOW) (AT(path_to(&l, cx, cy, HOW), sx, sy) != FAR)
+        assert(!WAY(P_SHUT | P_JAM));
+        for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++) {
+            int const q = l.tile[y][x];
+            if (q == T_WEIGHT) l.tile[y][x] = T_WEIGHT_BOX;
+            if (q == T_CARD) l.keycard = 1;
+            for (int k = 0; q == T_BREAKER && k < 4; k++) {
+                int const nx = x - DX[k], ny = y - DY[k];
+                if (nx < 0 || ny < 0 || nx >= WORLD || ny >= WORLD || !walkable(l.tile[ny][nx])) continue;
+                l.px = (uint8_t)nx; l.py = (uint8_t)ny; l.dir = (uint8_t)k; l.room = (uint8_t)room_of(nx, ny); game_do(&l, (Action){ A_ACT, 0, 0 }, &e); break;
+            }
+        }
+        l.outcome = G_PLAY; game_do(&l, (Action){ A_WAIT, 0, 0 }, &e);
+        assert(WAY(P_SHUT | P_JAM | (l.keycard ? P_LOCK : 0)));
+#undef WAY
+    }
+    follow_the_arrow(150);
     wrecks(450);
     variety();
     chaos(120);

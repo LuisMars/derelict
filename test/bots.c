@@ -68,8 +68,8 @@ static Action weigh_down(const Game *g, int wx, int wy)
             if (t != T_FLOOR && t != T_PLATE) break;
         }
     }
-    for (int d = 0, x, y; d < 4; d++)                       /* or break in */
-        if (door_of(g, g->part_room, d, &x, &y) && g->tile[y][x] == T_DOOR_LOCKED) return towards(g, x, y, P_SHUT);
+    for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++)                    /* or break in */
+        if (g->tile[y][x] == T_DOOR_LOCKED) return towards(g, x, y, P_SHUT);
     return NONE;
 }
 
@@ -98,10 +98,11 @@ static int s_away;          /* turns to leave the doors just slammed alone */
 
 static Action think(const Game *g, Kind kind)
 {
-    int gx, gy, side, open = P_SHUT | P_LOCK;
+    int const unlock = g->lock == L_CARD && g->keycard ? P_LOCK : 0;         /* they solve the lock, they don't break it */
+    int gx, gy, side, open = P_SHUT | unlock;
     Goal const goal = game_goal(g, &gx, &gy, &side);
     if (game_hunted(g)) s_away = 10;
-    else if (s_away) { s_away--; if (kind != WALKER && AT(path_to(g, gx, gy, P_LOCK), g->px, g->py) != FAR) open = P_LOCK; }
+    else if (s_away) { s_away--; if (kind != WALKER && AT(path_to(g, gx, gy, unlock), g->px, g->py) != FAR) open = unlock; }
     const Creature *near = NULL;
     int dist = 99;
     for (int i = 0; i < C_KINDS; i++) {
@@ -166,13 +167,13 @@ static Action think(const Game *g, Kind kind)
             for (int k = 0; k < 4; k++) if (!in_room(g->room, g->px + DX[k], g->py + DY[k])) return MV(k);
         int best = FAR, bx = 0, by = 0;
         for (int d = 0, x, y; d < 4; d++) {
-            if (!door_of(g, g->room, d, &x, &y) || !step_cost(g, x, y, P_SHUT | P_LOCK) || (x == g->px && y == g->py)) continue;
-            const uint16_t *to = path_to(g, x, y, P_SHUT | P_LOCK);
+            if (!door_of(g, g->room, d, &x, &y) || !step_cost(g, x, y, P_SHUT | unlock) || (x == g->px && y == g->py)) continue;
+            const uint16_t *to = path_to(g, x, y, P_SHUT | unlock);
             int const mine = AT(to, g->px, g->py), its = AT(to, near->x, near->y);
             /* On is better than back: the door towards the goal counts as six steps nearer. */
             if (mine != FAR && mine < its && mine + (d == side ? 0 : 6) < best) { best = mine + (d == side ? 0 : 6); bx = x; by = y; }
         }
-        if (best != FAR) { Action const a = towards(g, bx, by, P_SHUT | P_LOCK); if (a.type) return a; }
+        if (best != FAR) { Action const a = towards(g, bx, by, P_SHUT | unlock); if (a.type) return a; }
     }
     int best = 9;
     if (g->air > 120) {                                     /* what shines and is not far out of the way */
@@ -192,9 +193,11 @@ static Action think(const Game *g, Kind kind)
     Action const plug = bridge_gap(g, gx, gy);
     if (plug.type) return plug;
     if (goal == GOAL_WEIGHT) return weigh_down(g, gx, gy);
+    if (!unlock && goal != GOAL_EXIT && AT(path_to(g, gx, gy, P_SHUT | P_JAM), g->px, g->py) == FAR)       /* no way left to its key: break in */
+        for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++) if (g->tile[y][x] == T_DOOR_LOCKED) { Action const b = towards(g, x, y, P_SHUT); if (b.type) return b; }
     Action a = towards(g, gx, gy, open);
-    if (!a.type) a = towards(g, gx, gy, P_SHUT | P_LOCK);
-    if (!a.type) a = towards(g, gx, gy, P_SHUT | P_LOCK | P_JAM);
+    if (!a.type) a = towards(g, gx, gy, P_SHUT | unlock);
+    if (!a.type) a = towards(g, gx, gy, P_SHUT | unlock | P_JAM);
     return a.type ? a : (Action){ A_WAIT, 0, 0 };            /* let the steam pass */
 }
 

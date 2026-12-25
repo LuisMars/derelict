@@ -114,20 +114,21 @@ void room_dist(const Game *g, int from, int shut, uint8_t dist[ROOMS], uint8_t f
 
 static uint8_t s_risky[WORLD][WORLD];       /* filled by path_to() for P_CAREFUL: game_hazard() for the whole ship at once */
 
-static void find_risks(const Game *g)
+/* ever: also what is quiet now but strikes in its time, and rooms without air, so that a way doesn't change with every beat. */
+static void find_risks(const Game *g, bool ever)
 {
-    for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++) s_risky[y][x] = g->fire[y][x] || g->steam[y][x];
+    for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++) s_risky[y][x] = g->fire[y][x] || g->steam[y][x] || (ever && g->breach[room_of(x, y)] && !is_door(g->tile[y][x]));
     for (int y = 0; y < WORLD; y++) {
         for (int x = 0; x < WORLD; x++) {
             int const t = g->tile[y][x];
-            if (t == T_LEAK && beat(g, g->data[y][x] >> 2, BURST)) {
+            if (t == T_LEAK && (ever || beat(g, g->data[y][x] >> 2, BURST))) {
                 int const d = g->data[y][x] & 3;
                 for (int k = 1; k <= 3; k++) {
                     int const nx = x + DX[d] * k, ny = y + DY[d] * k;
                     if (nx < 0 || ny < 0 || nx >= WORLD || ny >= WORLD || !walkable(g->tile[ny][nx])) break;
                     s_risky[ny][nx] = 1;
                 }
-            } else if (t == T_CABLE && spark_beat(g, g->data[y][x])) {
+            } else if (t == T_CABLE && ((ever && g->data[y][x] != CABLE_DEAD) || spark_beat(g, g->data[y][x]))) {
                 int const r = room_of(x, y);
                 for (int cy = room_y(r); cy < room_y(r) + ROOM; cy++)
                     for (int cx = room_x(r); cx < room_x(r) + ROOM; cx++) if (g->tile[cy][cx] == T_WATER) s_risky[cy][cx] = 1;
@@ -171,7 +172,7 @@ const uint16_t *path_to(const Game *g, int x, int y, int how)
     memset(s_dist, 0xFF, sizeof s_dist);
     memset(s_in, 0, sizeof s_in);
     s_head = s_tail = s_count = 0;
-    if (how & P_CAREFUL) find_risks(g);
+    if (how & P_CAREFUL) find_risks(g, (how & P_WARY) == P_WARY);
     relax(y * WORLD + x, 0);
     while (s_count) {
         int const i = s_queue[s_head], cx = i % WORLD, cy = i / WORLD;

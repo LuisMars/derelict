@@ -659,7 +659,22 @@ static Button towards(const Game *g, int wx, int wy)
     return (dx < 0 ? -dx : dx) > (dy < 0 ? -dy : dy) ? dx > 0 ? B_RIGHT : B_LEFT : dy > 0 ? B_DOWN : B_UP;
 }
 
-/* One tap: go there, or go and face it. A tap on what you already face uses it. */
+/* From the door you stand in to the first tile of the next room. False where that wants a decision of your own. */
+static bool out_of_door(App *a, bool sure)
+{
+    const Game *g = &a->g;
+    int const x = g->px - room_x(g->room), y = g->py - room_y(g->room), d = x == 0 ? DIR_W : x == ROOM - 1 ? DIR_E : y == 0 ? DIR_N : y == ROOM - 1 ? DIR_S : -1;
+    if (d < 0 || !is_door(g->tile[g->py][g->px])) return false;
+    int const nx = g->px + DX[d], ny = g->py + DY[d];
+    if (!sure && (!walkable(g->tile[ny][nx]) || g->breach[room_of(nx, ny)])) return false;      /* no push and no airless room by surprise */
+    a->going = 1;
+    a->go_x = (uint8_t)nx;
+    a->go_y = (uint8_t)ny;
+    a->go_use = a->go_out = 0;
+    return true;
+}
+
+/* One tap: go there, or go and face it. On a door: go through it. A tap on what you already face uses it. */
 static void tap_tile(App *a, int wx, int wy, uint32_t now, uint32_t entropy, Events *ev)
 {
     const Game *g = &a->g;
@@ -670,7 +685,17 @@ static void tap_tile(App *a, int wx, int wy, uint32_t now, uint32_t entropy, Eve
 
     if (a->going) { a->going = 0; if (wx == a->go_x && wy == a->go_y) return; }     /* a second tap on the way: stop */
     if (g->hidden) { app_press(a, wx == g->px && wy == g->py ? B_BLUE : towards(g, wx, wy), now, entropy, ev); return; }
+    if (wx == g->px && wy == g->py && out_of_door(a, true)) {                       /* in the doorway: on, whatever is behind you */
+        int const x = a->go_x, y = a->go_y;
+        app_press(a, towards(g, x, y), now, entropy, ev);
+        return;
+    }
     if (wx == g->px && wy == g->py) { app_press(a, B_BLUE, now, entropy, ev); return; }
+    if (next && door) {
+        app_press(a, towards(g, wx, wy), now, entropy, ev);
+        if (g->px == wx && g->py == wy && app_repeat_ok(a) && out_of_door(a, false)) a->go_ms = now ? now : 1;
+        return;
+    }
     if (next && (walkable(t) || door || push)) { app_press(a, towards(g, wx, wy), now, entropy, ev); return; }
     if (next) {
         if (wx == fx && wy == fy) app_press(a, B_BLUE, now, entropy, ev);
@@ -682,6 +707,7 @@ static void tap_tile(App *a, int wx, int wy, uint32_t now, uint32_t entropy, Eve
     a->go_x = (uint8_t)wx;
     a->go_y = (uint8_t)wy;
     a->go_use = !(walkable(t) || door);
+    a->go_out = door;
     a->go_ms = 0;
 }
 
@@ -709,9 +735,11 @@ static void walk_on(App *a, uint32_t now, Events *ev)
         return;
     }
     int const turn_was = g->turn;
+    bool const out = a->go_out;
     app_press(a, (Button)dir, now, 1, ev);
     a->going = 1;                           /* a press ends a walk; this one is the walk */
     a->go_ms = now ? now : 1;
+    if (out && g->px == x && g->py == y && app_repeat_ok(a) && out_of_door(a, false)) return;
     if ((g->px == x && g->py == y) || (best == 0 && a->go_use) || g->turn == turn_was || ev->msg) a->going = 0;
 }
 

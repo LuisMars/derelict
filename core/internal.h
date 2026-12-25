@@ -80,7 +80,7 @@ bool ship_proof(const Game *g);
 
 /* path.c: cost to walk from every tile to a target. One shared table: valid until the next call.
  * ponytail: static scratch, so one game at a time per thread; pass a buffer in if that ever changes. */
-enum { P_SHUT = 1, P_JAM = 2, P_LOCK = 4, P_BREAK = 8, P_VENTS = 16, P_KNOWN = 32, P_SEAL = 64, P_CAREFUL = 128 };      /* careful: keeps off hazards */
+enum { P_SHUT = 1, P_JAM = 2, P_LOCK = 4, P_BREAK = 8, P_VENTS = 16, P_KNOWN = 32, P_SEAL = 64, P_CAREFUL = 128, P_WARY = 384 };      /* careful: keeps off hazards */
 #define FAR 0xFFFF
 #define AT(d, x, y) ((d)[(y) * WORLD + (x)])
 const uint16_t *path_to(const Game *g, int x, int y, int how);

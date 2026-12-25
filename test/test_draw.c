@@ -442,6 +442,12 @@ static void shades(void)
         render(&a, 1000, name);
     }
     /* never still in the dark, never moving in the beam but for a tremble; calm: not even that */
+    for (int i = 0; i < STORY_N; i++) assert(text_w(&font_small, STORY[i]) <= 252);         /* the hatch is round */
+    {   /* the title left alone: the story comes, and goes as soon as a key is pressed */
+        app_init(&a); render(&a, 14000, "story"); a.calm = 1; render(&a, 14000, "story_calm"); a.calm = 0;
+        static uint16_t told[SCREEN_W * SCREEN_H]; draw_frame(&a, 16600, fb); memcpy(told, fb, sizeof told);
+        a.press_ms = 16500; draw_frame(&a, 16600, fb); assert(memcmp(told, fb, sizeof told));
+    }
     /* A mimic is the picture of a crate to the last pixel, except in the light of your lamp now and then. */
     {
         static uint16_t crate[SCREEN_W * SCREEN_H];

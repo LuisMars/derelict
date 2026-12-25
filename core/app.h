@@ -60,6 +60,7 @@ typedef struct {
     uint8_t  fx_next;
     struct { Event e; uint8_t fromx, fromy; uint32_t ms; } fx[FX_MAX];
     struct { uint8_t px, py, room, cx[C_KINDS], cy[C_KINDS]; } was;
+    uint8_t  go_out;            /* a door was tapped: go on through it, not only into it */
     uint8_t  going, go_x, go_y; /* walking to a tapped tile; go_use: it is a thing to face, not to stand on */
     uint8_t  go_use;
     uint32_t go_ms;

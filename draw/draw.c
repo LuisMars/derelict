@@ -67,7 +67,8 @@ static int width_at(int base)
     int top = base - 22, bottom = base + 2;
     int a = glass_left(top), b = glass_left(bottom > SCREEN_H - 1 ? SCREEN_H - 1 : bottom);
     int const w = SCREEN_W - 2 * (a > b ? a : b) - 8;
-    return s_square && w > 344 ? 344 : w;               /* what the panels hold when no glass narrows them */
+    int const most = base > 472 ? 374 : 344;            /* what the panels hold when no glass narrows them: the bottom one more */
+    return s_square && w > most ? most : w;
 }
 
 /* Breaks s into one or two lines. Returns how many, or 0 when it cannot be done. */
@@ -294,7 +295,7 @@ static void draw_status(const App *a, uint32_t now, Pen *fb)
 
 /* The bottom band: the edge of a panel. What blue does on a lit plate, the message or the goal under it. */
 #define ACT_BASE  452
-#define MSG_BASE1 476
+#define MSG_BASE1 474
 #define MSG_BASE2 497
 #define GOAL_BASE 482
 #define PLATE_Y   427
@@ -588,6 +589,37 @@ static void layer(Pen *fb, const uint8_t *q, int w, int h, int x, int y)
     }
 }
 
+/* Left alone, the title tells how you came here: up past the wreck, behind the diver. Any key ends it. */
+static const char *const STORY[] = {
+    "Your drive is dead.", "Home is far away.", "",
+    "Ships come here", "to die.", "",
+    "Five wrecks.", "Five drive cores.", "Enough to get out.", "",
+    "No crew ever left.", "Something got in.", "",
+    "One tank of air.", "Get in. Take it.", "Come back.", "",
+    "If a crate looks", "back at you, run.",
+};
+enum { STORY_N = sizeof STORY / sizeof *STORY, STORY_STEP = 27, STORY_TOP = 126, STORY_END = 252, STORY_AFTER = 6000, STORY_PX_MS = 42, STORY_REST = 14000 };
+
+static void draw_story(const App *a, uint32_t now, Pen *out)
+{
+    int const way = STORY_N * STORY_STEP + STORY_END - STORY_TOP + 20;
+    uint32_t const idle = since(now, a->press_ms);
+    if (a->msg || idle < STORY_AFTER) return;
+    uint32_t const t = (idle - STORY_AFTER) % (uint32_t)(way * STORY_PX_MS + STORY_REST);
+    int const up = (int)(t / STORY_PX_MS);
+    if (up >= way) return;
+    int const in = up < 24 ? up : way - up < 24 ? way - up : 24;                    /* the view dims while it is told */
+    for (int y = out->win.y0; y < out->win.y1; y++) for (int x = out->win.x0; x < out->win.x1; x++) { uint16_t *const p = out->px + y * SCREEN_W + x; *p = mix(*p, 0, in); }
+    enum { PAGE = 4 };
+    for (int i = 0; i < STORY_N; i++) {
+        /* Calm motion: a few lines at a time, standing still. */
+        int const base = a->calm ? STORY_TOP + 34 + i % PAGE * STORY_STEP : STORY_END + 20 + i * STORY_STEP - up;
+        if (a->calm && i / PAGE != up * ((STORY_N + PAGE - 1) / PAGE) / way) continue;
+        int const from = base - STORY_TOP - 8, to = STORY_END - base, k = a->calm ? 32 : clampi((from < to ? from : to) * 32 / 26, 0, 32);
+        if (k > 0) text(out, &font_small, HATCH_X - text_w(&font_small, STORY[i]) / 2, base, STORY[i], mix(0, RGB(236, 214, 170), k));
+    }
+}
+
 static void draw_title(const App *a, uint32_t now, Pen *fb)
 {
     Pen out = { fb->px, meet(fb->win, (Window){ HATCH_X - HATCH_R, HATCH_Y - HATCH_R, HATCH_X + HATCH_R, HATCH_Y + HATCH_R + 6 }) };
@@ -614,6 +646,7 @@ static void draw_title(const App *a, uint32_t now, Pen *fb)
         uint32_t const h = hash((uint32_t)i, 8);
         spot(&out, HATCH_X - HATCH_R + (int)(((h & 255) + now / (60 + (h >> 8 & 63))) % (2 * HATCH_R)), HATCH_Y - HATCH_R + (int)(((h >> 16 & 511) + now / (90 + (h >> 24 & 63))) % (2 * HATCH_R)), RGB(190, 200, 210), 14);
     }
+    draw_story(a, now, &out);
     for (int y = fb->win.y0; y < fb->win.y1 && y + 6 < TITLE_RIM_H; y++) {      /* the hatch, two pixels a byte */
         const uint8_t *const q = title_rim + (y + 6) * TITLE_RIM_W / 2;
         for (int x = fb->win.x0; x < fb->win.x1; x++) { int const v = title_rim_key[q[(x + 6) >> 1] >> (x & 1) * 4 & 15]; if (v) fb->px[y * SCREEN_W + x] = T.pal[v]; }
