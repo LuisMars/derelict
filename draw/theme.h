@@ -142,7 +142,8 @@ static void theme_name(Pen *fb, const App *a, uint32_t now)
     if (t >= SHOW || S.black || g->breach[g->room] || g->outcome != G_PLAY || a->screen != SCR_PLAY) return;
     for (int k = 0; k < C_KINDS; k++) if (g->c[k].on && game_visible(g, &g->c[k]) && (g->c[k].wind || g->c[k].state == S_HUNT)) return;
     const char *const s = room_name(room_kind(g));
-    int const k = a->calm ? 32 : clampi(t < 140 ? t * 32 / 140 : (SHOW - t) * 32 / 260, 0, 32), x = MID - text_w(&font_head, s) / 2, y = ROOM_TOP + 33;
+    int const k = a->calm ? 32 : clampi(t < 140 ? t * 32 / 140 : (SHOW - t) * 32 / 260, 0, 32), x = MID - text_w(&font_head, s) / 2, 
+        y = ROOM_TOP + (S.side == DIR_N || S.bars[DIR_N] || g->room_kind[g->room] == R_ENGINE ? 93 : 33);      /* below the signs in a door up there */
     for (int j = -2; j <= 2; j += 2) for (int i = -2; i <= 2; i += 2) if (i || j) text(fb, &font_head, x + i, y + j, s, 0);
     text(fb, &font_head, x, y, s, mix(0, WHITE, k));
 }

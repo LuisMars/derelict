@@ -184,7 +184,17 @@ S['loop_ship'] = loop(norm(air, .55) + norm(drone, .8), 1)
 strings = sum(tone(f, f * (1 + rng.uniform(-.01, .01)), L + 1, vib=.006, rate=rng.uniform(4, 7)) * (1 + .5 * np.sin(2 * np.pi * rng.uniform(.2, .5) * s)) for f in (622, 659, 932, 988, 1245, 1319))
 S['loop_dread'] = loop(norm(strings, .7) + norm(sweep_band(noise(L + 1), 900, 1300, .3), .4), 1)
 
-LOUD = {'step': .30, 'menu': .28, 'ping': .55, 'creak': .30, 'drip': .22, 'loop_ship': .30, 'loop_dread': .30, 'heart': .75, 'search': .5, 'push': .5,
+# the listener on its stilts: dry timber takes the weight, then the tip knocks on the deck; new sounds go last, so that the dice fall as before for the others
+for i, (f, k) in enumerate(((310, 1.0), (255, .86))):
+    grain = band(tone(f * 2.2, f * 3.1, .34, 'saw', .05, 23) * (1 + .9 * np.sign(np.sin(2 * np.pi * (37 + 60 * t(.34)) * t(.34)))), 620 * k, 2300 * k)
+    S['stilt%d' % i] = room(mix((0, .8, norm(grain) * np.sin(np.pi * t(.34) / .34) ** 1.5), (.3, 1.2, band(noise(.05), 700 * k, 2100 * k) * env(.05, .0008, .009)),
+                                (.3, .8, metal(520 * k, .12, .02, .4, 4)), (.3, .5, boom(.1, 85, 2))), .6, .3)
+# the mimic: a lid thrown open with something wet behind it; and the click it cannot keep in
+S['lid'] = room(mix((0, 1.1, metal(430, .2, .04, .6)), (.03, .9, norm(sweep_band(noise(.22), 900, 2600, .4) * env(.22, .04, .08))), (.2, 1.3, metal(300, .4, .1, .68)), (.2, 1, boom(.2, 70, 4)),
+                    (.24, .9, voice(300, 620, .45, .9))), .6, .35)
+S['lid_click'] = room(mix((0, 1, metal(1250, .05, .008, .45, 5)), (.075, .6, metal(1080, .05, .008, .45, 5)), (0, .4, band(noise(.02), 1500, 5000) * env(.02, .0005, .004))), .25, .2)
+
+LOUD = {'lid_click': .3, 'lid': .7, 'stilt': .5, 'step': .30, 'menu': .28, 'ping': .55, 'creak': .30, 'drip': .22, 'loop_ship': .30, 'loop_dread': .30, 'heart': .75, 'search': .5, 'push': .5,
         'bump': .45, 'pickup': .55, 'salvage': .5, 'door': .62, 'hide': .5, 'use': .5, 'terminal': .42, 'alarm': .32, 'miss': .55, 'vent': .6}
 STEP = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41, 45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190,
         209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724, 796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272,

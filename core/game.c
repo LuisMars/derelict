@@ -842,7 +842,9 @@ static void creature_turn(Game *g, Creature *c, Events *ev)
         return;
     }
     if (game_disguised(c)) {
-        if (!g->hidden && dist2(c->x, c->y, g->px, g->py) <= 1) unmask(g, c, ev);
+        int const d = dist2(c->x, c->y, g->px, g->py);
+        if (!g->hidden && d <= 1) unmask(g, c, ev);
+        else if (d <= 13 && in_room(g->room, c->x, c->y) && (g->turn + g->seed) % 3 == 0) emit(ev, EV_CLICK, 0);     /* the one thing that gives it away */
         return;
     }
     if (c->state == S_ASLEEP) {
@@ -876,7 +878,12 @@ static void end_turn(Game *g, Events *ev)
     if (g->baton) g->baton--;
     look(g);
     weigh(g, ev);
-    for (int i = 0; i < C_KINDS && g->outcome == G_PLAY; i++) if (g->c[i].on) creature_turn(g, &g->c[i], ev);
+    for (int i = 0; i < C_KINDS && g->outcome == G_PLAY; i++) if (g->c[i].on) {
+        Creature *c = &g->c[i];
+        int const x = c->x, y = c->y;
+        creature_turn(g, c, ev);
+        if (i == C_LISTENER && (c->x != x || c->y != y) && g->room_kind[g->room] != R_ENGINE && hear_dist(g, c) <= 2) emit(ev, EV_STILT, hear_dist(g, c));
+    }
     if (g->outcome == G_PLAY) hazards(g, ev);
     g->turn++;                              /* only now: what game_hazard() announced has just happened */
     weigh(g, ev);

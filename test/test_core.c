@@ -800,6 +800,38 @@ static void app(void)
         DO(A_MOVE, DIR_E, 0); assert(game_disguised(&l.c[C_MIMIC]));
         DO(A_MOVE, DIR_E, 0); assert(!game_disguised(&l.c[C_MIMIC]) && !l.c[C_MIMIC].wind && l.hp == l.hp_max);      /* this turn it only unfolds */
         DO(A_MOVE, DIR_W, 0); assert(l.hp == l.hp_max);                                                              /* time to get away */
+        /* Heard before they are seen: the stilts at every step, never when it stands; the lid now and then, only near you. */
+        {
+            Game h = l;
+            int creaks = 0, clicks = 0, moved = 0;
+            for (int i = 0; i < C_KINDS; i++) h.c[i].on = 0;
+            h.room_kind[h.room] = R_CORRIDOR; h.px = 2; h.py = 5;
+            Creature *c = put(&h, C_LISTENER, 8, 5, S_PATROL);
+            for (int k = 0; k < 12; k++) {
+                int const x = c->x, y = c->y;
+                Events q = { 0 };
+                h.air = 99;
+                game_do(&h, (Action){ A_WAIT, 0, 0 }, &q);
+                bool const went = c->x != x || c->y != y;
+                int now = 0;
+                for (int i = 0; i < q.n; i++) now += q.e[i].type == EV_STILT;
+                assert(now <= 1 && (!now || went));
+                moved += went; creaks += now;
+            }
+            assert(moved && creaks);
+            c->on = 0;
+            for (int far_ = 0; far_ < 2; far_++) {
+                h.px = 2; put(&h, C_MIMIC, far_ ? 8 : 5, 5, S_ASLEEP);
+                clicks = 0;
+                for (int k = 0; k < 12; k++) {
+                    Events q = { 0 };
+                    h.air = 99;
+                    game_do(&h, (Action){ A_WAIT, 0, 0 }, &q);
+                    for (int i = 0; i < q.n; i++) clicks += q.e[i].type == EV_CLICK;
+                }
+                assert(clicks == (far_ ? 0 : 4));
+            }
+        }
         l.c[C_MIMIC].state = S_ASLEEP; l.px = (uint8_t)(l.c[C_MIMIC].x - 1); l.py = l.c[C_MIMIC].y; l.dir = DIR_E; look(&l); assert(game_act(&l) == ACT_SEARCH);
         DO(A_ACT, 0, 0); assert(!game_disguised(&l.c[C_MIMIC]) && l.hp == l.hp_max);
 #undef DO

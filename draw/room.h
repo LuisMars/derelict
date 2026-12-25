@@ -1735,7 +1735,7 @@ static void tracker_rings(Pen *fb, const App *a, uint32_t now)
         for (int d = 0; d < 4; d++) {
             bool door = false;
             for (int i = 1; i < ROOM - 1; i++) door |= doorlike(tile_at(&a->g, room_x(a->g.room) + (d == DIR_E ? ROOM - 1 : d == DIR_W ? 0 : i), room_y(a->g.room) + (d == DIR_S ? ROOM - 1 : d == DIR_N ? 0 : i)));
-            if (!door) continue;
+            if (!door || d == S.side) continue;
             int cx, cy;
             at_door(&a->g, d, 0, 0, &cx, &cy);
             uint32_t const tick = a->calm ? 1 : now / 110;
@@ -1752,7 +1752,7 @@ static void tracker_rings(Pen *fb, const App *a, uint32_t now)
         unsigned const period = n == 3 ? 400 : n == 2 ? 800 : 1400;
         int const go = a->calm ? 5 : (int)(now % period * 11 / period);
         for (int k = 0; k < n; k++) {
-            int const r = 15 + k * 11 + go, fade = k == n - 1 && !a->calm ? 30 - go * 2 : 30;       /* the last one dies away */
+            int const r = (S.side == d ? 24 : 15) + k * 11 + go, fade = k == n - 1 && !a->calm ? 30 - go * 2 : 30;       /* the last one dies away */
             for (int pass = 0; pass < 2; pass++)
                 for (int q = -210; q <= 210; q += 2) {
                     int const u = isin(q & 1023), v = icos(q & 1023);

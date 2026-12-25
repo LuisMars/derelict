@@ -27,6 +27,7 @@ static const Cue CUES[EV_COUNT] = {
     [EV_MINE] = { SND_MINE, 1, 40 }, [EV_LURE] = { SND_LURE, 1, 0 }, [EV_BOLT] = { SND_BOLT, 1, 20 }, [EV_BREAKER] = { SND_BREAKER, 1, 20 },
     [EV_FIRE] = { SND_FIRE, 1, 70 }, [EV_CRACK] = { SND_CRACK, 1, 90 }, [EV_FALL] = { SND_FALL, 1, 40 },
     [EV_WEIGHT] = { SND_WEIGHT, 1, 10 }, [EV_SALVAGE] = { SND_SALVAGE, 1, 50 }, [EV_BATON] = { SND_BATON, 1, 50 },
+    [EV_STILT] = { SND_STILT0, 2, 60 }, [EV_CLICK] = { SND_LID_CLICK, 1, 90 },
 };
 
 static uint32_t dice(Synth *s) { return s->rng = s->rng * 1664525u + 1013904223u; }
@@ -84,8 +85,9 @@ void synth_play(Synth *s, Event e)
     const Cue *c = &CUES[e.type];
     int clip = c->clip + (c->count > 1 ? (int)((dice(s) >> 16) % c->count) : 0), gain = 4096, away = 0;
     if (e.type == EV_PING) { clip = SND_PING1 + (e.a >= 3 ? 2 : e.a >= 2 ? 1 : 0); gain = 1500 + 700 * e.a; }
+    if (e.type == EV_WAKE && e.dir == C_MIMIC) clip = SND_LID;
     if (e.type == EV_DOOR && !e.a) clip = SND_DOOR_SHUT;
-    if (e.type == EV_BREAK || e.type == EV_VENT || e.type == EV_MISS || e.type == EV_NOTICE || e.type == EV_WAKE) away = e.a;
+    if (e.type == EV_BREAK || e.type == EV_VENT || e.type == EV_MISS || e.type == EV_NOTICE || e.type == EV_WAKE || e.type == EV_STILT) away = e.a;
     if (e.type == EV_LURE || (e.type == EV_LEVER && e.a)) away = 2;
     start(s, clip, gain, away, c->vary);
 }

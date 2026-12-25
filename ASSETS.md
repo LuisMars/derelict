@@ -18,7 +18,7 @@ Everything in the game that is a picture, sound or font, and everything we fetch
 | The steel round the game in the browser, its touch pad and keys | `sdl/web/frame.png`, `pad.png`, `key.png`, `key_blue.png`, `key_red.png` | `tools/web3d.py`, same renderer |
 | Title scene | `art/title_wreck.png`, `art/title_rim.png`; the floating debris and the diver from behind are in `art/things.png` | `tools/scenes3d.py`, same renderer |
 | Title logo | `title_logo` in `art/things.png` | a model of torn hull plate in `tools/scenes3d.py`; its letters are the outlines of the font Anton, see below |
-| 59 sounds | `draw/sounds.c`, `draw/sounds.h` | synthesised by `tools/render_sfx.py`: no recordings, no samples |
+| 63 sounds | `draw/sounds.c`, `draw/sounds.h` | synthesised by `tools/render_sfx.py`: no recordings, no samples |
 | Vibration patterns | `draw/fx.c` | by hand |
 | Screenshot | `docs/play.png` | the game itself |
 

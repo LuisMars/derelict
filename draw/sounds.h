@@ -64,6 +64,10 @@ typedef enum {
     SND_HEART,
     SND_LOOP_SHIP,
     SND_LOOP_DREAD,
+    SND_STILT0,
+    SND_STILT1,
+    SND_LID,
+    SND_LID_CLICK,
     SND_COUNT
 } Sound;
 

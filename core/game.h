@@ -143,6 +143,7 @@ typedef enum {
     EV_FIRE, EV_CRACK, EV_FALL, EV_LAMP,
     EV_LURE, EV_BOLT, EV_BREAKER, EV_WEIGHT, EV_SALVAGE, EV_BATON,
     EV_VENT, EV_WAKE, EV_POWER_CUT, EV_AIR_LOW, EV_DEATH, EV_WIN, EV_MENU,
+    EV_STILT, EV_CLICK, /* only heard, so without a place. The listener walks, a: rooms away; a mimic near you shifts */
     EV_COUNT
 } EventType;
 typedef struct { uint8_t type, a, x, y, dir; } Event;                  /* x, y: the tile it happens on, 0 for none */

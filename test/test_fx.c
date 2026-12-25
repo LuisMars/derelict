@@ -59,7 +59,7 @@ int main(void)
     assert(synth_silent(&s));
     Pulse p[4];
     /* What happens all the time never runs the motor. */
-    static const uint8_t OFTEN[] = { EV_STEP, EV_PING, EV_DOOR, EV_BUMP, EV_PUSH, EV_PICKUP, EV_SEARCH, EV_SALVAGE };
+    static const uint8_t OFTEN[] = { EV_STEP, EV_PING, EV_DOOR, EV_BUMP, EV_PUSH, EV_PICKUP, EV_SEARCH, EV_SALVAGE, EV_STILT, EV_CLICK };
     for (size_t k = 0; k < sizeof OFTEN; k++) assert(!fx_pulses((Event){ .type = OFTEN[k], .a = 3 }, p));
     for (int type = 0; type < EV_COUNT; type++) {
         int const n = fx_pulses((Event){ .type = (uint8_t)type }, p);
