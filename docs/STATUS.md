@@ -23,6 +23,10 @@ Ideas for later: an ending for wreck 5, other goals (rescue, a timer), a daily r
 
 `./build.sh web`, look at it with `tools/serve.py`, then upload what is in `build-web/www/` to the site `derelict`, `index.html` at the top level: as a preview first, activated once it plays. Older versions stay there to go back to.
 
+## Release a PC version
+
+`gh workflow run build.yml` builds and tests on Linux and Windows and leaves a package for each. Look at them (the `shot-` pictures should equal `--seed 42 --shot x.bmp bx` here), then `gh release create vX.Y.Z --target COMMIT` with both and `SHA256SUMS.txt`. 0.9.0 was the first, on 25 December 2026. 1.0.0 is kept for the version that goes to the Kode store.
+
 ## The public repository
 
 https://github.com/LuisMars/derelict gets main's files with `tools/publish.sh "What changed"`, one commit each time, in LuisMars's name only. Never push another branch there: the working history holds old generated pictures. That history, and the branches named above, are still only on one computer.

@@ -4,7 +4,7 @@
 
 A pocket horror roguelike for the [Kode Dot](https://kode.diy), PC and the browser. Board a dead ship, find its drive core and get out before your air ends. You are not alone, and you cannot win a fight.
 
-**[Play it in the browser](https://derelict.luismars.com)**, on a computer or a phone.
+**[Play it in the browser](https://derelict.luismars.com)**, on a computer or a phone, or [download it for Windows or Linux](https://github.com/LuisMars/derelict/releases/latest).
 
 <p align="center">
   <img src="appdata/screenshots/1-title.png" width="24%" alt="The title: a torn ship seen through an airlock hatch">
