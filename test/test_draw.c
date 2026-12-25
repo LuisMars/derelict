@@ -10,6 +10,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#ifdef _WIN32
+#include <direct.h>
+#define mkdir(PATH, MODE) _mkdir(PATH)
+#endif
 #include <time.h>
 #include "../draw/draw.c"       /* the layers are tested from inside */
 #include "internal.h"

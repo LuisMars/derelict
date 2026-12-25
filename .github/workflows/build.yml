@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Builds and tests the PC version on Linux and Windows. The packages it leaves are what a release offers.
+name: build
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, name: linux-x86_64 }
+          - { os: windows-2022, name: windows-x86_64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v4
+      - name: What SDL needs on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -qy ninja-build libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev \
+            libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev libgl1-mesa-dev libdrm-dev \
+            libgbm-dev libasound2-dev libpulse-dev libdbus-1-dev libudev-dev
+      - name: Build
+        run: |
+          tools/fetch.sh sdl
+          flags=()
+          if [[ $RUNNER_OS == Windows ]]; then flags=(-DCMAKE_C_COMPILER=gcc); fi
+          cmake -G Ninja -S . -B build-pc "${flags[@]}"
+          cmake --build build-pc
+      - name: Test
+        run: ctest --test-dir build-pc --output-on-failure --parallel 3
+      - name: Pack
+        run: |
+          d=derelict-${{ matrix.name }}
+          mkdir -p "$d/licenses"
+          exe=derelict; if [[ $RUNNER_OS == Windows ]]; then exe=derelict.exe; fi
+          strip -o "$d/$exe" "build-pc/$exe"
+          cp LICENSE "$d/LICENSE.txt"; cp licenses/* "$d/licenses/"; cp third_party/SDL3-3.4.22/LICENSE.txt "$d/licenses/SDL3.txt"; cp sdl/README.txt "$d/"
+          "$d/$exe" --seed 42 --shot "$PWD/shot.bmp" bx
+          mkdir out
+          if [[ $RUNNER_OS == Windows ]]; then 7z a -bso0 "out/$d.zip" "$d"; objdump -p "$d/$exe" | grep 'DLL Name'
+          else tar -czf "out/$d.tar.gz" "$d"; ldd "$d/$exe"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shot-${{ matrix.name }}
+          path: shot.bmp

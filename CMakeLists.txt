@@ -34,6 +34,14 @@ add_executable(derelict sdl/main.c)
 target_link_libraries(derelict PRIVATE draw core SDL3::SDL3-static)
 target_compile_options(derelict PRIVATE ${warnings})
 
+if(WIN32)                                       # one file, its icon, no console window; as much stack as elsewhere
+  enable_language(RC)
+  target_sources(derelict PRIVATE sdl/derelict.rc)
+  set_target_properties(derelict PROPERTIES WIN32_EXECUTABLE ON)
+  add_link_options(-static -Wl,--stack,8388608)
+  target_link_options(derelict PRIVATE -static -Wl,--stack,8388608)
+endif()
+
 if(EMSCRIPTEN)
   set_target_properties(derelict PROPERTIES OUTPUT_NAME index SUFFIX .html
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/www LINK_DEPENDS ${CMAKE_SOURCE_DIR}/sdl/shell.html)
