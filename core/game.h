@@ -61,7 +61,7 @@ enum { F_LIT = 1, F_SEEN = 2, F_VIS = 4, F_OPEN = 8 };  /* tile flags: emergency
 
 typedef enum { IT_NONE, IT_AIR, IT_MEDKIT, IT_NOISE, IT_ROUND, IT_KEYCARD, IT_PART, IT_MINE, IT_SALVAGE, IT_COUNT } Item;
 
-typedef enum { C_STALKER, C_CRAWLER, C_SLEEPER, C_SHADE, C_KINDS } CreatureKind;
+typedef enum { C_STALKER, C_CRAWLER, C_SLEEPER, C_SHADE, C_LISTENER, C_MIMIC, C_KINDS } CreatureKind;
 typedef enum { S_PATROL, S_INVESTIGATE, S_HUNT, S_ASLEEP } CreatureState;
 
 typedef struct {
@@ -193,6 +193,9 @@ int   game_tracker(const Game *g, uint8_t bars[4]);
 /* A moving creature in this room outside your light: shown as a blip. */
 bool  game_blip(const Game *g, const Creature *c);
 bool  game_visible(const Game *g, const Creature *c);
+/* A mimic that still passes for a crate. Nothing on screen may treat it as a creature. */
+bool game_disguised(const Creature *c);
+const Creature *game_mimic_at(const Game *g, int x, int y);     /* the disguised one there, or NULL */
 
 static inline int  room_x(int r) { return (r % GRID) * (ROOM - 1); }    /* its top left tile */
 static inline int  room_y(int r) { return (r / GRID) * (ROOM - 1); }

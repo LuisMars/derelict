@@ -348,11 +348,16 @@ static bool put_creature(Game *g, int kind, int room)
         bool door = false;
         for (int d = 0; d < 4; d++) door |= is_door(g->tile[y + DY[d]][x + DX[d]]);
         if (door) continue;
+        if (kind == C_MIMIC) {                  /* where a crate would stand: at a wall, with nothing but floor beside it */
+            int wall = 0, other = 0;
+            for (int d = 0; d < 4; d++) { int const t = g->tile[y + DY[d]][x + DX[d]]; wall += t == T_WALL; other += t != T_WALL && t != T_FLOOR; }
+            if (!wall || other) continue;
+        }
         Creature *c = &g->c[kind];
         c->on = 1;
         c->kind = (uint8_t)kind;
-        c->hp = kind == C_STALKER ? 3 : kind == C_CRAWLER || kind == C_SHADE ? 2 : 4;
-        c->state = kind == C_SLEEPER ? S_ASLEEP : S_PATROL;
+        c->hp = kind == C_STALKER || kind == C_MIMIC ? 3 : kind == C_LISTENER ? 2 : kind == C_CRAWLER || kind == C_SHADE ? 2 : 4;
+        c->state = kind == C_SLEEPER || kind == C_MIMIC ? S_ASLEEP : S_PATROL;
         c->x = c->tx = (uint8_t)x;
         c->y = c->ty = (uint8_t)y;
         c->dir = (uint8_t)rnd(g, 4);
@@ -827,7 +832,8 @@ int creatures_of(uint32_t seed, int danger)
         int const kind = (int)((h >> 8) % C_KINDS);
         if (crew >> kind & 1) { h += 0x6D2B79F5U; continue; }
         crew |= 1 << kind;
-        if (danger > 1 || kind != C_SLEEPER) n--;       /* a sleeper alone is no danger: it brings company */
+        if (danger > 1 || (kind != C_SLEEPER && kind != C_MIMIC)) n--;      /* one that only waits for you brings company */
+        else if (crew & (1 << C_SLEEPER | 1 << C_MIMIC) & ~(1 << kind)) crew &= ~(1 << kind);       /* but not another such */
     }
     return crew;
 }
@@ -966,6 +972,26 @@ bool generate(Game *g)
         for (int i = 0; i < n; i++) s->loop[i] = ring[turn ? n - 1 - i : i];
         s->loop_n = (uint8_t)n;
         for (int i = 0; i < n; i++) if (s->loop[i] == far4) s->loop_i = (uint8_t)i;
+    }
+    if (crew >> C_LISTENER & 1) {
+        int i = -1;
+        for (int tries = 0; tries < 40 && i < 0; tries++) {
+            int const at = (int)rnd(g, (uint32_t)n);
+            if (ring[at] != part && from_air[ring[at]] >= 2 && from_air[ring[at]] != 0xFF && !(crew >> C_STALKER & 1 && ring[at] == far4)) i = at;
+        }
+        if (i < 0 || !put_creature(g, C_LISTENER, ring[i])) return false;
+        Creature *c = &g->c[C_LISTENER];
+        for (int k = 0; k < n; k++) c->loop[k] = ring[k];
+        c->loop_n = (uint8_t)n;
+        c->loop_i = (uint8_t)i;
+    }
+    if (crew >> C_MIMIC & 1) {
+        bool put = false;
+        for (int tries = 0; tries < 40 && !put; tries++) {
+            int const r = (int)rnd(g, ROOMS);
+            put = g->room_kind[r] && r != part && from_air[r] >= 1 && from_air[r] != 0xFF && put_creature(g, C_MIMIC, r);
+        }
+        if (!put) return false;
     }
     if (crew >> C_CRAWLER & 1) {
         Creature *c = &g->c[C_CRAWLER];

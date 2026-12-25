@@ -16,9 +16,13 @@ LEVELS = 16
 SHADE = 253                                     # and up: a shadow, three strengths
 pal = [None, OUTLINE_COLOUR]
 scenery = {OUTLINE_COLOUR}
+pictures = sorted(render3d.load(os.environ.get('ART', os.path.join(ROOT, 'art'))).items())
+seen = set()                                    # only colours that some sprite has: there is room for 251
+for name, (im, _) in pictures:
+    if im.shape[2] == 4 and not name.startswith(('room_', 'title_')) and name != 'ground': seen |= set(map(tuple, np.unique(im[im[:, :, 3] == 255][:, :3], axis=0).tolist()))
 for name, (colours, *_) in list(MAT.items()):
     for c in colours:
-        if c not in pal: pal.append(c)
+        if c not in pal and c in seen: pal.append(c)
         if name in SCENERY: scenery.add(c)
 index = {c: i for i, c in enumerate(pal) if c}
 
@@ -26,7 +30,7 @@ KINDS = ('airlock', 'corridor', 'medbay', 'quarters', 'cargo', 'engine', 'lab', 
 
 data, sprites, effects, rooms, scenes, large = bytearray(), [], [], {}, {}, []
 used = set()
-for name, (im, (ax, ay)) in sorted(render3d.load(os.environ.get('ART', os.path.join(ROOT, 'art'))).items()):
+for name, (im, (ax, ay)) in pictures:
     h, w = im.shape[:2]
     if name.startswith('room_'):
         rooms[name[5:]] = im

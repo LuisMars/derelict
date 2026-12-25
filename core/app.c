@@ -221,6 +221,7 @@ bool app_repeat_ok(const App *a)
     if (a->warned || a->g.hidden) return false;
     for (int i = 0; i < C_KINDS; i++) {
         const Creature *c = &a->g.c[i];
+        if (game_disguised(c)) continue;
         if (game_visible(&a->g, c) || game_blip(&a->g, c) || (c->on && c->state == S_HUNT)) return false;
     }
     return true;
@@ -259,15 +260,17 @@ static const char *hint(App *a)
         [H_SALVAGE] = "Salvage buys upgrades later.", [H_NOISE] = "Noisemakers draw them away.", [H_MINE] = "Mines: set one in its path.",
         [H_LAMP] = "Red, blue: go dark. Hidden, blind." };
     const Game *g = &a->g;
-    const Creature *shade = NULL;
+    static const struct { uint8_t tip; const char *text; } ODD[C_KINDS] = { [C_SHADE] = { TIP_SHADE, "A shade. Your light stops it." },
+        [C_LISTENER] = { TIP_LISTENER, "It is blind, but hears steps." }, [C_MIMIC] = { TIP_MIMIC, "A mimic. Look twice at crates." } };
+    const Creature *odd = NULL;                             /* the kinds that need telling even as they come */
     uint8_t bars[4], at[H_ALL][2] = { { 0 } };
     uint32_t on = 0;
 #define MEET(H, X, Y) (on |= 1U << (H), at[H][0] = (uint8_t)(X), at[H][1] = (uint8_t)(Y))
     for (int i = 0; i < C_KINDS; i++) {
         const Creature *c = &g->c[i];
-        if (!game_visible(g, c)) continue;
+        if (!game_visible(g, c) || game_disguised(c)) continue;
         MEET(c->wind ? H_WIND : c->state == S_HUNT ? H_HUNT : i == C_SLEEPER ? H_SLEEP : i == C_CRAWLER ? H_CRAWLER : H_STALKER, c->x, c->y);
-        if (i == C_SHADE && !c->wind) shade = c;
+        if (i >= C_SHADE && !c->wind) odd = c;
     }
     for (int i = 0; i < g->slots; i++) {
         if (g->pack[i] == IT_MEDKIT && g->hp < g->hp_max) MEET(H_HURT, 0, 0);
@@ -300,10 +303,10 @@ static const char *hint(App *a)
     if (h >= 0) MEET(h, x, y);
 #undef MEET
     a->tip_x = a->tip_y = 0;
-    if (shade && tell(a, TIP_SHADE)) {
-        a->tip_x = shade->x;
-        a->tip_y = shade->y;
-        return "A shade. Your light stops it.";
+    if (odd && tell(a, ODD[odd->kind].tip)) {
+        a->tip_x = odd->x;
+        a->tip_y = odd->y;
+        return ODD[odd->kind].text;
     }
     int const kind = g->room_kind[g->room];                                     /* where you are comes before what is in it */
     if (game_room_rule(kind) && !(on & (1U << H_WIND | 1U << H_HUNT)) && tell(a, TIP_ROOM_RULE + kind)) return game_room_rule(kind);
@@ -322,7 +325,7 @@ static const char *hint(App *a)
      * the most urgent, then the rule of the room. */
     uint64_t const first = a->first_here[g->room];
     if (act == ACT_FUSE && first >> TIP_FUSE & 1) { a->tip_x = (uint8_t)x; a->tip_y = (uint8_t)y; return "A fuse. It feeds a live cable."; }
-    if (shade && first >> TIP_SHADE & 1) { a->tip_x = shade->x; a->tip_y = shade->y; return "A shade. Your light stops it."; }
+    if (odd && first >> ODD[odd->kind].tip & 1) { a->tip_x = odd->x; a->tip_y = odd->y; return ODD[odd->kind].text; }
     for (int k = -1; k < H_ALL; k++) {
         int const i = k < 0 ? h : k;
         if (i < 0 || !(on & 1U << i) || !(first >> i & 1) || !at[i][0]) continue;       /* only what has a place */
@@ -342,6 +345,8 @@ const char *app_end_text(const App *a)
         case C_CRAWLER:   return "A crawler got you. Boxes block vents.";
         case C_SLEEPER:   return "You woke a sleeper. Keep your distance.";
         case C_SHADE:     return "The shade got you. Keep your light on it.";
+        case C_LISTENER:  return "It heard you. Stand still near it.";
+        case C_MIMIC:     return "Not a crate. Look twice, lamp on.";
         case C_KINDS:     return "Your own trap got you. Watch the marks.";
         case C_KINDS + 2: return "The wreck itself. Watch its rhythm.";
         case C_KINDS + 1: return "Lost to space. Get out within three turns.";
@@ -633,13 +638,15 @@ void app_press(App *a, Button b, uint32_t now, uint32_t entropy, Events *ev)
 void app_hold(App *a, int x, int y, uint32_t now)
 {
     static const char *const CREATURE[C_KINDS] = { "The stalker. Hunts by sight.", "The crawler. Uses the vents.",
-                                                   "A sleeper. Keep quiet.", "A shade. Keep your light on it." };
+                                                   "A sleeper. Keep quiet.", "A shade. Keep your light on it.",
+                                                   "The listener. Blind. Stand still.", "The mimic. It was a crate." };
     int const tx = (x - ROOM_LEFT) / TILE_PX, ty = (y - ROOM_TOP) / TILE_PX;
     if (a->screen != SCR_PLAY || x < ROOM_LEFT || y < ROOM_TOP || tx >= ROOM || ty >= ROOM) return;
     int const wx = room_x(a->g.room) + tx, wy = room_y(a->g.room) + ty;
     a->going = 0;
     a->tip = 0;
     a->msg = a->g.flag[wy][wx] & F_SEEN ? tile_name(a->g.tile[wy][wx]) : "Too dark to tell.";
+    if (game_mimic_at(&a->g, wx, wy) && a->g.flag[wy][wx] & F_SEEN) { a->msg = tile_name(T_CRATE); a->msg_ms = now; return; }
     for (int i = 0; i < C_KINDS; i++)
         if (a->g.c[i].x == wx && a->g.c[i].y == wy && game_visible(&a->g, &a->g.c[i])) a->msg = CREATURE[i];
     a->msg_ms = now;
@@ -656,7 +663,7 @@ static Button towards(const Game *g, int wx, int wy)
 static void tap_tile(App *a, int wx, int wy, uint32_t now, uint32_t entropy, Events *ev)
 {
     const Game *g = &a->g;
-    int const fx = g->px + DX[g->dir], fy = g->py + DY[g->dir], t = g->tile[wy][wx];
+    int const fx = g->px + DX[g->dir], fy = g->py + DY[g->dir], t = game_mimic_at(g, wx, wy) ? T_CRATE : g->tile[wy][wx];
     bool const next = (wx == g->px) != (wy == g->py) && wx - g->px < 2 && g->px - wx < 2 && wy - g->py < 2 && g->py - wy < 2;
     bool const push = t == T_BOX || t == T_BARREL || t == T_WEIGHT_BOX || t == T_WEIGHT_BARREL;
     bool const door = t == T_DOOR_SHUT || t == T_DOOR_BOLTED || t == T_DOOR_OPEN || t == T_DOOR_BROKEN;

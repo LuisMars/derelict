@@ -10,6 +10,7 @@ enum {
     ROUTE_PCT = 60,         /* shortest full route as a share of the starting air */
     ROUTE_PCT_MIN = 46, ROUTE_PCT_MAX = 88,
     SEE_DARK2 = 26,         /* creatures see this far squared in the dark: about five tiles */
+    HEAR2 = 25,             /* a step carries this far to the listener, squared */
     WAKE2 = 13,             /* searching wakes a sleeper only this near, squared */
     KNOW = 4,               /* turns a hunter knows where you are after losing sight */
     SEARCH = 6,

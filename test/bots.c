@@ -28,7 +28,7 @@ static bool hot(const Game *g, int x, int y)        /* about to be struck, scald
 
 static const Creature *foe(const Game *g, int x, int y)
 {
-    for (int i = 0; i < C_KINDS; i++) if (game_visible(g, &g->c[i]) && !g->c[i].stun && g->c[i].x == x && g->c[i].y == y) return &g->c[i];
+    for (int i = 0; i < C_KINDS; i++) if (game_visible(g, &g->c[i]) && !game_disguised(&g->c[i]) && !g->c[i].stun && g->c[i].x == x && g->c[i].y == y) return &g->c[i];
     return NULL;
 }
 

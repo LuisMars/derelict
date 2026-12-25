@@ -122,7 +122,7 @@ const char *game_room_rule(int kind)
 static bool room_burns(const Game *g, int r);
 static bool sees(const Game *g, const Creature *c)
 {
-    if (g->hidden || c->vent || c->stun || c->state == S_ASLEEP) return false;
+    if (g->hidden || c->vent || c->stun || c->state == S_ASLEEP || c->kind == C_LISTENER) return false;
     if (g->steam[c->y][c->x] || g->steam[g->py][g->px]) return false;
     if (dist2(c->x, c->y, g->px, g->py) > (game_dark(g) && !room_burns(g, g->room) ? 5 : SEE_DARK2) && !(g->flag[g->py][g->px] & F_LIT)) return false;
     return share_room(c->x, c->y, g->px, g->py) && line_clear(g, c->x, c->y, g->px, g->py);
@@ -131,6 +131,12 @@ static bool sees(const Game *g, const Creature *c)
 bool game_visible(const Game *g, const Creature *c)
 {
     return c->on && !c->vent && in_room(g->room, c->x, c->y) && (g->flag[c->y][c->x] & F_VIS);
+}
+bool game_disguised(const Creature *c) { return c->on && c->kind == C_MIMIC && c->state == S_ASLEEP; }
+const Creature *game_mimic_at(const Game *g, int x, int y)
+{
+    const Creature *c = &g->c[C_MIMIC];
+    return game_disguised(c) && c->x == x && c->y == y ? c : NULL;
 }
 bool game_blip(const Game *g, const Creature *c)
 {
@@ -205,7 +211,7 @@ static void noise(Game *g, int x, int y, int level, bool lure, const Creature *f
     room_dist(g, here, 1, dist, first);
     for (int i = 0; i < C_KINDS; i++) {
         Creature *c = &g->c[i];
-        if (!c->on || c == from) continue;
+        if (!c->on || c == from || game_disguised(c)) continue;         /* a crate doesn't start */
         int const n = in_room(here, c->x, c->y) ? 0 : dist[creature_room(c)];
         if (level < 3 && n > (level == 2 ? 2 : 0)) continue;
         if (c->state == S_ASLEEP) {
@@ -262,7 +268,7 @@ static void wound(Game *g, Creature *c, int harm, int stun, Events *ev)
     c->hp = 0;
     c->on = 0;
     emit_at(ev, EV_KILL, c->kind, c->x, c->y, c->dir);
-    say(ev, c->kind == C_STALKER ? "The stalker is dead!" : c->kind == C_CRAWLER ? "The crawler is dead!" : c->kind == C_SHADE ? "The shade is ash!" : "The sleeper is dead!");
+    say(ev, c->kind == C_STALKER ? "The stalker is dead!" : c->kind == C_CRAWLER ? "The crawler is dead!" : c->kind == C_SHADE ? "The shade is ash!" : c->kind == C_LISTENER ? "The listener is dead!" : c->kind == C_MIMIC ? "The mimic is dead!" : "The sleeper is dead!");
     if (g->tile[c->y][c->x] == T_FLOOR) {
         g->tile[c->y][c->x] = T_SALVAGE;
         g->data[c->y][c->x] = 8;
@@ -597,9 +603,19 @@ static void wander(Game *g, Creature *c)
     }
 }
 
+/* A mimic that lost you turns into a crate again, once you are not looking and where a crate may stand. */
+static void settle(Game *g, Creature *c)
+{
+    bool fits = g->tile[c->y][c->x] == T_FLOOR && !game_visible(g, c);
+    for (int d = 0; d < 4; d++) fits &= !is_door(g->tile[c->y + DY[d]][c->x + DX[d]]);
+    if (fits) c->state = S_ASLEEP;
+    else wander(g, c);
+}
+
 static void patrol(Game *g, Creature *c, Events *ev)
 {
-    int const lead = g->c[C_STALKER].on ? C_STALKER : C_CRAWLER;        /* the one the pacing steers */
+    int const lead = g->c[C_STALKER].on ? C_STALKER : g->c[C_LISTENER].on ? C_LISTENER : C_CRAWLER;        /* the one the pacing steers */
+    if (c->kind == C_MIMIC) { settle(g, c); return; }
     if (c->kind == C_SLEEPER || !c->loop_n) { c->state = S_ASLEEP; return; }
     for (int tries = 0; tries < c->loop_n; tries++) {
         uint8_t x = c->x, y = c->y;
@@ -673,9 +689,49 @@ static void shade_action(Game *g, Creature *c, Events *ev)
     wander(g, c);
 }
 
+/* Steps carry five tiles. The listener knows no more of you than that: stand still and it comes to where it last heard
+ * you, listens beside you, and goes. It strikes only at a sound. */
+static void footsteps(Game *g, Events *ev)
+{
+    Creature *c = &g->c[C_LISTENER];
+    if (!c->on || c->stun || g->room_kind[g->room] == R_ENGINE || !in_room(g->room, c->x, c->y) || dist2(c->x, c->y, g->px, g->py) > HEAR2) return;
+    if (c->state != S_HUNT) {
+        emit_at(ev, EV_NOTICE, 0, c->x, c->y, 0);
+        say(ev, "It heard your steps. Stand still!");
+        c->beat = 0;
+    }
+    c->state = S_HUNT;
+    c->know = 1;                            /* heard this very turn */
+    c->tx = g->px;
+    c->ty = g->py;
+}
+
+static void listener_action(Game *g, Creature *c, Events *ev)
+{
+    int const d = beside(c->x, c->y, g->px, g->py);
+    bool const heard = c->know;
+    c->know = 0;
+    if (c->state == S_HUNT) {
+        if (heard && d >= 0) { windup(g, c, d, ev); return; }
+        if (steps(c->x, c->y, c->tx, c->ty) > 1 && walk(g, c, c->tx, c->ty, true, ev)) return;
+        investigate(c, c->tx, c->ty, 1);
+        c->search = SEARCH - 1;             /* there: it only listens now */
+        if (game_visible(g, c)) say(ev, "It listens. Don't move!");
+        return;
+    }
+    if (c->state == S_INVESTIGATE) {
+        if (c->search == SEARCH && steps(c->x, c->y, c->tx, c->ty) > 1 && walk(g, c, c->tx, c->ty, true, ev)) return;
+        if (c->search) c->search--;
+        if (!c->search) c->state = S_PATROL;
+        return;
+    }
+    patrol(g, c, ev);
+}
+
 static void creature_action(Game *g, Creature *c, Events *ev)
 {
     if (c->wind) { strike(g, c, ev); return; }
+    if (c->kind == C_LISTENER) { listener_action(g, c, ev); return; }
     if (c->kind == C_SHADE) { shade_action(g, c, ev); return; }
 
     bool const seen = sees(g, c);
@@ -746,6 +802,13 @@ search:
     patrol(g, c, ev);
 }
 
+static void unmask(Game *g, Creature *c, Events *ev)      /* this turn it only unfolds */
+{
+    emit_at(ev, EV_WAKE, 0, c->x, c->y, C_MIMIC);
+    say(ev, "That crate has legs!");
+    investigate(c, g->px, g->py, 1);
+}
+
 static void creature_turn(Game *g, Creature *c, Events *ev)
 {
     c->moved = 0;
@@ -764,6 +827,10 @@ static void creature_turn(Game *g, Creature *c, Events *ev)
             emit_at(ev, EV_VENT, hear_dist(g, c), c->x, c->y, 0);
             if (hear_dist(g, c) == 0) say(ev, "Something drops from the vent.");
         }
+        return;
+    }
+    if (game_disguised(c)) {
+        if (!g->hidden && dist2(c->x, c->y, g->px, g->py) <= 1) unmask(g, c, ev);
         return;
     }
     if (c->state == S_ASLEEP) {
@@ -909,6 +976,7 @@ Act game_act(const Game *g)
     int const x = g->px + DX[g->dir], y = g->py + DY[g->dir];
     int rx, ry;
     if (!inside(x, y)) return ACT_WAIT;
+    if (game_mimic_at(g, x, y)) return ACT_SEARCH;
     if (has_gear(g, U_BATON) && !g->baton && at(g, x, y)) return ACT_BATON;
     switch (g->tile[y][x]) {
         case T_CRATE:       return g->flag[y][x] & F_OPEN ? ACT_TAKE : ACT_SEARCH;
@@ -1134,6 +1202,8 @@ static bool act(Game *g, Events *ev)
 
     switch (game_act(g)) {
         case ACT_SEARCH:
+            if (game_mimic_at(g, x, y)) return true;            /* beside it as you are, it opens by itself */
+            /* fall through */
         case ACT_TAKE:   return search_crate(g, x, y, ev);
         case ACT_OPEN:   g->tile[y][x] = T_DOOR_OPEN; g->data[y][x] = 0; emit_at(ev, EV_DOOR, 1, x, y, 0); return true;
         case ACT_SHUT:
@@ -1398,6 +1468,7 @@ void game_knock(Game *g, Events *ev)
 bool game_do(Game *g, Action a, Events *ev)
 {
     bool turn = false;
+    int const ox = g->px, oy = g->py;
 
     if (g->outcome != G_PLAY) return false;
     switch (a.type) {
@@ -1410,6 +1481,7 @@ bool game_do(Game *g, Action a, Events *ev)
         case A_DROP:  if (a.slot < PACK) g->pack[a.slot] = IT_NONE; break;
         default: break;
     }
+    if (turn && g->outcome == G_PLAY && (g->px != ox || g->py != oy)) footsteps(g, ev);
     if (turn && g->outcome == G_PLAY) end_turn(g, ev);
     return turn;
 }

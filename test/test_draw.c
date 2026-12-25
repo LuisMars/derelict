@@ -438,6 +438,25 @@ static void shades(void)
         render(&a, 1000, name);
     }
     /* never still in the dark, never moving in the beam but for a tremble; calm: not even that */
+    /* A mimic is the picture of a crate to the last pixel, except in the light of your lamp now and then. */
+    {
+        static uint16_t crate[SCREEN_W * SCREEN_H];
+        int differs = 0;
+        for (int lit = 0; lit < 2; lit++) for (int k = 0; k < 40; k++) {
+            uint32_t const at = 60000 + (uint32_t)k * 100;
+            world(&a, R_CARGO); stand_at(g, 3, 5, lit ? DIR_E : DIR_W); put(g, 6, 5, T_CRATE); reach_everything(g); was_here(&a); for (int w = 8; w >= 0; w--) draw_frame(&a, at - (uint32_t)w * 100, fb); memcpy(crate, fb, sizeof crate);
+            put(g, 6, 5, T_FLOOR); g->c[C_MIMIC] = creature(g, C_MIMIC, S_ASLEEP, 6, 5, DIR_S); was_here(&a); for (int w = 8; w >= 0; w--) draw_frame(&a, at - (uint32_t)w * 100, fb);
+            bool const same = !memcmp(crate, fb, sizeof crate);
+            if (!lit) assert(same);
+            differs += lit && !same;
+        }
+        assert(differs > 5 && differs < 20);
+    }
+    for (int s = 0; s < 6; s++) {
+        world(&a, R_CARGO); stand_at(g, 3, 5, DIR_E); int const kind = s < 3 ? C_LISTENER : C_MIMIC;
+        g->c[kind] = creature(g, kind, s == 0 ? S_PATROL : s == 3 ? S_ASLEEP : S_HUNT, s % 3 == 2 ? 4 : 6, 5, DIR_W); if (s % 3 == 2) g->c[kind].wind = 1;
+        reach_everything(g); was_here(&a); char name[24]; snprintf(name, sizeof name, "new_two_%d", s); render(&a, 60300, name);
+    }
     world(&a, R_CARGO); stand_at(g, 3, 5, DIR_E); put(g, 8, 5, T_FLOOR); g->c[C_SHADE] = creature(g, C_SHADE, S_HUNT, 6, 5, DIR_W); reach_everything(g); was_here(&a);
     film(&a, 4000, 60, 6, 5, "shade_still");
     g->dir = DIR_N; g->c[C_SHADE].wind = 1; a.move_ms = 5000; draw_frame(&a, 5100, fb);

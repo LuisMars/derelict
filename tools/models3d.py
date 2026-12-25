@@ -431,6 +431,146 @@ for nm, fn in (('crawler', crawler), ('sleeper', sleeper)):
 for i in range(4): add('sleep_%d' % i, asleep, (0, .55, 1, .55)[i])
 
 
+# ---------------------------------------------------------------- the listener: blind. A heavy sack slung between four stilts, and one ear like a ship's horn
+mat('wine',   ramp(8, '100a14', '2c1a30', '55304a', '8a5468', 'd09c98'), 1.0, 0.25)
+mat('inner',  ramp(6, '4a1c26', 'a8605c', 'eab89a', 'fff0d6'), 1.2, 0.1)
+
+
+def listener(face='s', ph=None, breath=0.0, turn=0.0, fan=0.0, wind=0.0, slash=None, stun=None, die=0.0, low=0.0):
+    m = Model()
+    w = 0 if ph is None else 1
+    a = 2 * pi * (ph or 0) / 8
+    m.push(rz(FACE[face]))
+    reel = 0 if stun is None else sin(2 * pi * stun)
+    strike = 0 if slash is None else sin(min(1, slash) * pi / 2)
+    fan = max(fan, wind, 0 if slash is None else 1 - .5 * slash)
+    bz = 18 + abs(cos(a)) * 1.2 * w - 10 * low - 12 * die + 1.5 * wind - 3 * strike
+    by = 3 + 3 * wind - 5 * strike
+    for s in (-1, 1):
+        for j in (-1, 1):                       # it walks like a crane fly: one front and the other back leg together
+            q = a + (pi if s * j > 0 else 0)
+            foot = np.array([s * (15 + 2.5 * low), 1 + j * 11.5 - sin(q) * 4.5 * w, .9 + max(0, cos(q)) * 5 * w])
+            if j < 0 and wind: foot = foot * (1 - wind) + np.array([s * 23, -13, 40]) * wind
+            if j < 0 and slash is not None:     # both front stilts come down like spears
+                path = [np.array([s * 23, -15, 39]), np.array([s * 16, -26, 25]), np.array([s * 7, -30, 1.5]), np.array([s * 8, -27, .9])]
+                f = min(slash * 3, 2.999); i = int(f); foot = path[i] + (path[i + 1] - path[i]) * (f - i)
+            if stun is not None: foot = foot + (reel * 2, 0, 2.5 * max(0, sin(2 * pi * stun + s + j)))
+            if die: foot = foot * (1 - die) + np.array([s * (22 - 3 * (j > 0)), 2 + j * 12, .9]) * die
+            hip = np.array([s * 5.5, by + j * 4.5, bz + 1.5])
+            kn = ik(hip, foot, 14.5, 22.0, (s * .7, j * .35, 1.0 - .9 * die))
+            m.limb([hip, kn], [2.5, 1.7], 'wine', 1, 'l%d%d' % (s, j)); m.limb([kn, foot], [1.6, .9], 'rubber', 1, 'k%d%d' % (s, j))
+            m.ell(kn, 2.1, 'rubber')
+            if not (j < 0 and (wind or slash is not None)): m.ell(foot, (2.9, 2.9, 1.0), 'rubber')        # a pad that feels the deck
+    m.push(rx(5 * strike - 8 * wind) @ ry(9 * reel + 16 * die), (0, 0, 0), (0, by, bz))
+    m.ell((0, by + 4.5, bz - .5), (8.2 + breath * .4, 8.0, 7.0 + breath * .4), 'wine', k=4, g='b'); m.ell((0, by - 3.5, bz + 1), (6.4, 6.0, 5.6), 'wine', k=4, g='b')
+    m.shade(lambda p: np.where((np.sin(p[:, 1] * 1.9) > .72) & (p[:, 1] > by - 1) & (p[:, 2] < bz + 8), .62, 1.0))
+    # the ear
+    e = np.array([0, by - 5, bz + 4.5])
+    m.push(rz(turn + 26 * reel) @ rx(44 - 14 * wind - 22 * strike + 14 * low + 52 * die), (0, 0, 0), e)
+    L, rw, rh = 15.0, (7.4 + 6.6 * fan) * (1 - .45 * die), 11.5 + 2.6 * fan - 3 * die
+    c = e + (0, 0, L + 2)
+    m.cap(e, e + (0, 0, 6), 3.6, 3.4, 'wine', 2, 'ear'); m.ell(c, (rw, rh, L), 'wine', k=1.5, g='ear')
+    m.box(c + (0, 0, 15), (30, 30, 15.01), 'wine', .1, k=.3, g='ear', op='cut'); m.ell(c + (0, 0, 1), (rw - 1.4, rh - 1.4, L - 3), 'wine', k=.3, g='ear', op='cut')
+    def rad(p): return np.hypot((p[:, 0] - c[0]) / rw, (p[:, 1] - c[1]) / rh)
+    def inside(p): return ((p[:, 0] - c[0]) / (rw - 1.0)) ** 2 + ((p[:, 1] - c[1]) / (rh - 1.0)) ** 2 + ((p[:, 2] - c[2] - 1) / (L - 2.6)) ** 2 < 1
+    m.paint(inside, 'inner')
+    m.shade(lambda p: np.where(inside(p), np.where(rad(p) < .30, .12, .62 + .5 * rad(p)) * np.where(np.sin(rad(p) * 21) > .45, .62, 1), np.where((p[:, 2] > e[2] + 5) & (np.sin((p[:, 2] - e[2]) * 1.7) > .5), .6, 1.0)))
+    m.pop(); m.pop(); m.pop()
+    return render(m, 84, 88, 36, 54), (20, 32)
+
+
+for f in 'sen':
+    for i in range(8): add('listener_%s_%d' % (f, i), listener, f, i, turn=(0, 5, 7, 5, 0, -5, -7, -5)[i])
+    for i in range(4): add('listener_idle_%s_%d' % (f, i), listener, f, None, (0, .6, 1, .6)[i], turn=(0, 24, 4, -24)[i], fan=(.1, 0, .25, 0)[i])
+    for i in range(2): add('listener_wind_%s_%d' % (f, i), listener, f, wind=(.5, 1)[i])
+    for i in range(4): add('listener_slash_%s_%d' % (f, i), listener, f, slash=(.12, .45, .72, 1)[i])
+    add('listener_crouch_' + f, listener, f, low=1, fan=.7)
+for i in range(4): add('listener_stun_%d' % i, listener, 's', stun=i / 4)
+for i in range(5): add('listener_die_%d' % i, listener, 's', die=(.2, .45, .7, .9, 1)[i])
+
+
+# ---------------------------------------------------------------- the mimic: something that wears a crate as a crab wears a shell
+mat('pearl',  MAT['steel'][0], 1.0, 0.0, 0.75)      # the palette is nearly full (253 colours for all sprites): old colours where they serve
+
+
+def mimic(face='s', ph=None, breath=0.0, wind=0.0, slash=None, stun=None, die=0.0, out=1.0, lid=None):
+    m = Model()
+    w = 0 if ph is None else 1
+    a = 2 * pi * (ph or 0) / 8
+    m.push(rz(FACE[face]))
+    reel = 0 if stun is None else sin(2 * pi * stun)
+    strike = 0 if slash is None else sin(min(1, slash) * pi / 2)
+    up = out * (8.5 + abs(cos(a)) * 1.4 * w + breath * .5 + 1.5 * wind) * (1 - die)
+    if lid is None: lid = 15 * out + 3 * breath + 38 * wind + (34 * (1 - .6 * slash) if slash is not None else 0) + (14 + 12 * reel if stun is not None else 0) + 8 * w * abs(sin(a)) + 60 * die
+    if out > 0:
+        for s in (-1, 1):                       # three legs a side, folded under the box until it stands up
+            for j in (-1, 0, 1):
+                q = a + (pi if (j + (s > 0)) % 2 else 0)
+                far = np.array([s * (18.5 - 1.5 * abs(j)), j * 10.5 - sin(q) * 4 * w, .8 + max(0, cos(q)) * 4 * w])
+                foot = np.array([s * 9, j * 6, 1.0]) * (1 - out) + far * out
+                if die: foot = foot * (1 - die) + np.array([s * (13 - 1.5 * abs(j)), j * 8, .8 + 1.5 * die]) * die
+                if stun is not None: foot = foot + (0, 0, 2 * max(0, sin(2 * pi * stun + j * 2 + s)))
+                hip = np.array([s * 8.0, j * 6.0, max(2.0, up + .8)])
+                kn = ik(hip, foot, 8.0, 10.5, (s * .8, j * .25, 1.0))
+                m.limb([hip, kn], [2.0, 1.7], 'rubber', .8, 'l%d%d' % (s, j)); m.limb([kn, foot], [1.7, .6], 'rubber', .8, 'l%d%d' % (s, j)); m.ell(kn, 2.1, 'rubber')
+    # the box: our crate, piece by piece
+    m.push(rx(6 * w - 13 * wind + 15 * strike + 5 * reel) @ ry(5 * w * sin(a) + 8 * reel - 13 * die), (0, 3 * wind - 5 * strike, up), (0, 0, 0))
+    m.box((0, 0, 6), (11.4, 8.8, 6), 'door', 1.0, g='c')
+    for x in (-10.4, 10.4): m.box((x, 0, 6), (1.6, 9.3, 6.3), 'steel', .5)
+    m.box((0, -8.8, 3.0), (8.4, .7, 1.2), 'hazard', .2)
+    m.box((0, 0, 11), (9.0, 6.9, 9), 'dark', .3, g='c', op='cut')
+    if lid > 1: m.ell((0, .5, 8.2), (8.6, 6.4, 3.6), 'rubber')
+    with m.push(rx(-lid), (0, 0, .4 * out), (0, 9, 11.4)):
+        m.box((0, 0, 13.0), (12.0, 9.4, 1.8), 'door', .9); m.box((0, 0, 14.8), (7.0, 5.2, .7), 'steel', .4)
+        m.box((0, -9.4, 11.2 + .9 * min(1, lid / 6)), (2.6, 1.2, 2.4), 'l_amber', .4); m.box((0, 0, 15.4), (5.2, .9, .5), 'l_amber', .2); m.box((0, 0, 15.4), (.9, 3.8, .5), 'l_amber', .2)
+    if out > .3 and die < .6:                   # three eyes on stalks look out under the lid, as a crab's do. Never in a row: that reads as teeth
+        for x, y, z, k in ((-7.4, -13.0, 14.5, 1.45), (-4.6, -11.5, 11.6, 1.0), (6.6, -13.5, 12.6, 1.2)):
+            t = (out - .3) / .7 * (1 - .6 * abs(reel)); q = np.array([x * (1 + .1 * breath) + 2 * reel, -5 + (y + 5) * t, 11 + (z - 11 + 1.5 * breath * (x > 0) + 4 * wind) * t])
+            m.cap((x * .8, -5, 10.8), q, 1.0, .8, 'rubber'); m.ell(q, k, 'pearl')
+    elif lid > 6 and die < .6: m.ell((-6.2, -8.4, 12.2), (1.5, 1.0, .9), 'pearl')
+    m.pop()
+    # two arms of cable out of the gap, with hooks
+    if out > .3:
+        g_ = (out - .3) / .7
+        for s in (-1, 1):
+            z0 = up + 12
+            sw = sin(a + s) * w
+            rest = [np.array([s * 6.5, -7, z0]), np.array([s * 9.5, -13, z0 + 4 + breath]), np.array([s * 12, -18, z0 - 3 + sw]), np.array([s * 9.5 + 2 * breath * s, -21 - 2 * sw, z0 - 10 + 2 * sw])]
+            high = [np.array([s * 7.5, -6, z0]), np.array([s * 17, -10, z0 - 2]), np.array([s * 25, -4, z0 + 14]), np.array([s * 22, -5, z0 + 32])]
+            if face == 'e': high[2:] = [np.array([s * 22, -13, z0 + 17]), np.array([s * 15, -21, z0 + 19])]      # from the side they arch forward, or they are one bare stick
+            pts = [p * (1 - wind) + q * wind for p, q in zip(rest, high)]
+            if slash is not None:
+                t = min(1, slash * 1.15)
+                hit = [np.array([s * 5.5, -9, z0]), np.array([s * 9, -17, z0 + 5 - 6 * t]), np.array([s * 7.5, -25, z0 + 3 - 10 * t]), np.array([s * 2.5, -31, z0 - 2 - 11 * t])]
+                pts = [p * (1 - t) + q * t for p, q in zip(high, hit)]
+            if stun is not None: pts = [p + (3 * reel * k, 0, -2 * k + 2 * cos(2 * pi * stun + s) * k) for k, p in enumerate(pts)]
+            if die: pts = [p * (1 - die) + q * die for p, q in zip(pts, [np.array([s * 6.5, -8, 10]), np.array([s * 9, -13, 3]), np.array([s * 14, -17, 1.4]), np.array([s * 9, -22 - s, 1.4])])]
+            pts = [pts[0] + (p - pts[0]) * g_ for p in pts]
+            fine = [(1 - t) ** 3 * pts[0] + 3 * t * (1 - t) ** 2 * pts[1] + 3 * t * t * (1 - t) * pts[2] + t ** 3 * pts[3] for t in np.linspace(0, 1, 8)]
+            m.limb(fine, [2.0, 1.9, 1.8, 1.7, 1.6, 1.5, 1.4, 1.4], 'rubber', .8, 'arm%d' % s)
+            d = fine[-1] - fine[-2]; d = d / max(np.linalg.norm(d), 1e-6)
+            for x in (-1, 1): m.limb([fine[-1], fine[-1] + d * 2.6 + (x * 2.6, 0, 0), fine[-1] + d * 6 + (x * .9, 0, 0)], [1.3, 1.1, .4], 'claw', .5, 'h%d%d' % (s, x))
+    m.pop()
+    if not out: return prop(m)                  # on the crate's own grid, so that nothing but the lid moves
+    return render(m, 88, 92, 38, 62), (22, 40)
+
+
+def mimic_shut(i):                              # 0 is the crate itself. Then the lid lifts by a hair, and something looks out
+    return mimic(out=0, lid=(0, 3.5, 7.5, 3.5)[i]) if i else crate(False)
+
+
+for i in range(4): add('mimic_shut_%d' % i, mimic_shut, i)
+for i in range(5): add('mimic_open_%d' % i, mimic, out=(.15, .4, .65, .85, 1)[i], lid=(10, 22, 34, 28, 18)[i])
+for f in 'sen':
+    for i in range(8): add('mimic_%s_%d' % (f, i), mimic, f, i)
+    for i in range(4): add('mimic_idle_%s_%d' % (f, i), mimic, f, None, (0, .6, 1, .6)[i])
+    for i in range(2): add('mimic_wind_%s_%d' % (f, i), mimic, f, wind=(.5, 1)[i])
+    for i in range(4): add('mimic_slash_%s_%d' % (f, i), mimic, f, slash=(.12, .45, .72, 1)[i])
+    add('mimic_crouch_' + f, mimic, f, out=.32, lid=12)
+for i in range(4): add('mimic_stun_%d' % i, mimic, 's', stun=i / 4)
+for i in range(5): add('mimic_die_%d' % i, mimic, 's', die=(.2, .45, .7, .9, 1)[i])
+
+
 # ================================================================ the ship
 
 mat('deck',   ramp(9, '090c12', '151b25', '222b38', '36424f'), 1.0, 0.0)

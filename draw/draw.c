@@ -986,7 +986,7 @@ static void draw_map(const App *a, Pen *fb)
         if (r == g->room) sprite_as(fb, SPR_DIVER_IDLE_S_0, x + 41, y + 38, pal, 0);
         for (int k = 0, m = 0; aim && k < C_KINDS; k++) {
             const Creature *c = &g->c[k];
-            if (!c->on || c->x < room_x(r) || c->x >= room_x(r) + ROOM - 1 || c->y < room_y(r) || c->y >= room_y(r) + ROOM - 1) continue;
+            if (!c->on || game_disguised(c) || c->x < room_x(r) || c->x >= room_x(r) + ROOM - 1 || c->y < room_y(r) || c->y >= room_y(r) + ROOM - 1) continue;
             disc(fb, x + CELL - 15 - m * 19, y + 15, 9, 0);
             disc(fb, x + CELL - 15 - m++ * 19, y + 15, 7, DANGER);
         }

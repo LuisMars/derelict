@@ -6,9 +6,11 @@
 
 PC, browser (https://derelict.luismars.com) and Kode Dot. The Dot still has the build of 24 December, 23:26, without anything newer.
 
+Six creatures, drawn at random from the ship's seed (`creatures_of()` in `core/gen.c`): any on any wreck, one to three aboard; the sleeper and the mimic only wait, so alone they bring another. Saves are version 8 and version 7 still loads. The stalker is felt to be close to a known film monster; the idea for a redesign is a lost crew member in a bleached, too tall suit.
+
 ## Unfinished, in order
 
-1. **Tip the deck, hold your breath** (branch `sense`). Rules and tests are written: in a cargo bay everything loose slides the way you tilt, or by a control on the wall; hiding in a locker, a sound you make is heard, if you allowed the microphone. Missing: the control's picture (`T_TILT`), the slide's animation, sounds (`EV_TILT`, `EV_HEARD` in `draw/fx.c`), the bots' check of the balance, and the microphone in `dot/`: `app_listening()` says when to listen, `app_heard()` reports a sound. Check first whether the Dot can record while it plays; the plan is to keep the game silent while listening. Nothing may be stored or sent.
+1. **Tip the deck, hold your breath** (branch `sense`). Rules and tests are written: in a cargo bay everything loose slides the way you tilt, or by a control on the wall; hiding in a locker, a sound you make is heard, if you allowed the microphone. Missing: the control's picture (`T_TILT`), the slide's animation, sounds (`EV_TILT`, `EV_HEARD` in `draw/fx.c`), the bots' check of the balance, and the microphone in `dot/`: `app_listening()` says when to listen, `app_heard()` reports a sound; the listener should then come too, see `footsteps()` in `core/game.c`. Check first whether the Dot can record while it plays; the plan is to keep the game silent while listening. Nothing may be stored or sent.
 2. **Saves on the SD card** (branch `dot6`). Written, tested on the PC (`dot/test/run.sh`), not reviewed, merged or tried on a Dot. The run now in the Dot's `/storage` must survive: look at the title only, never press Continue or New run on somebody's saved run. Its test mode loads and saves nothing, see `dot/README.md` there.
 3. **On the Dot, still to try**: a burning room, the core's pulse, tilt, the damaged-app screen, how long the start takes.
 4. **Store page**: checklist in [appdata/README.md](../appdata/README.md). Ask before publishing anything.

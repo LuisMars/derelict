@@ -408,7 +408,7 @@ static void ships(int count)
         for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++) if (worn.tile[y][x] == T_CRACK) worn.tile[y][x] = T_HOLE;
         int on = 0, cost = route_cost(&worn);
         for (int i = 0; i < C_KINDS; i++) on += g.c[i].on;
-        assert(on == danger + (danger == 1 && g.c[C_SLEEPER].on) && ship_proof(&g));
+        assert(on == danger + (danger == 1 && (g.c[C_SLEEPER].on || g.c[C_MIMIC].on)) && ship_proof(&g));
         for (int i = 0; i < C_KINDS; i++) kinds[i] += g.c[i].on;
         assert(cost > 0 && cost * 100 <= g.air * ROUTE_PCT_MAX && cost * 100 >= g.air * ROUTE_PCT_MIN);
         for (int r = 0; r < ROOMS; r++) rooms += g.room_kind[r] != 0;
@@ -420,8 +420,8 @@ static void ships(int count)
         buf[(unsigned)s * 31U % n] ^= 0x10;
         assert(!game_load(&back, buf, n));
     }
-    printf("%d ships ok: air %d..%d (mean %d), %.1f rooms, stalkers %d, crawlers %d, sleepers %d, shades %d, locks %d %d %d\n", count, lo, hi, total / count,
-           (double)rooms / count, kinds[0], kinds[1], kinds[2], kinds[3], locks[0], locks[1], locks[2]);
+    printf("%d ships ok: air %d..%d (mean %d), %.1f rooms, stalkers %d, crawlers %d, sleepers %d, shades %d, listeners %d, mimics %d, locks %d %d %d\n", count, lo, hi, total / count,
+           (double)rooms / count, kinds[0], kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], locks[0], locks[1], locks[2]);
 }
 
 /* Ships of every wreck of a voyage: both proofs, and what they were built with. */
@@ -676,6 +676,40 @@ static void app(void)
     ev = (Events){ 0 }; app_press(&a, B_LEFT, t += 2000, 1, &ev); if (!a.msg) { ev = (Events){ 0 }; app_press(&a, B_LEFT, t += 2000, 1, &ev); }
     assert(a.msg && strstr(a.msg, "Oil") && a.tip_x == 7);
     ev = (Events){ 0 }; app_press(&a, B_RIGHT, t += 2000, 1, &ev); assert(a.msg && (strstr(a.msg, "Oil") || strstr(a.msg, "Weak")));       /* the first room: always up */
+    /* The listener: steps bring it, standing still does not, and it strikes only at a sound. */
+    {
+        static Game l; Events e;
+        game_new(&l, &(ShipPlan){ .seed = 5, .danger = 1 }); stage(&l); l.px = 2; l.py = 5; put(&l, C_LISTENER, 9, 5, S_PATROL); look(&l);
+#define DO(...) (e = (Events){ 0 }, game_do(&l, (Action){ __VA_ARGS__ }, &e))
+        for (int k = 0; k < 3; k++) { DO(A_WAIT, 0, 0); assert(l.c[C_LISTENER].state != S_HUNT); }                    /* in plain sight, and it doesn't know */
+        put(&l, C_LISTENER, 6, 5, S_PATROL); DO(A_MOVE, DIR_E, 0); assert(l.c[C_LISTENER].state == S_HUNT);
+        for (int k = 0; k < 4; k++) { DO(A_WAIT, 0, 0); assert(!l.c[C_LISTENER].wind); }
+        assert(l.c[C_LISTENER].x == 4 && l.hp == l.hp_max);                                                          /* beside you, listening */
+        for (int k = 0; k < 12; k++) { DO(A_WAIT, 0, 0); assert(!l.c[C_LISTENER].wind); }
+        assert(l.c[C_LISTENER].state == S_PATROL || l.c[C_LISTENER].state == S_ASLEEP);                              /* it gives up */
+        put(&l, C_LISTENER, 5, 5, S_PATROL); l.px = 3; l.py = 4; l.room_kind[l.room] = R_CORRIDOR; DO(A_MOVE, DIR_S, 0); DO(A_MOVE, DIR_N, 0); DO(A_MOVE, DIR_S, 0);
+        assert(l.c[C_LISTENER].wind || l.c[C_LISTENER].state == S_HUNT);
+        put(&l, C_LISTENER, 6, 5, S_PATROL); l.room_kind[l.room] = R_ENGINE; DO(A_MOVE, DIR_N, 0); assert(l.c[C_LISTENER].state != S_HUNT); /* drowned by the engines */
+        /* The mimic: a crate in every way until you stand beside it, deaf to noise, and a crate again once it lost you. */
+        l.c[C_LISTENER].on = 0; stage(&l); l.px = 2; l.py = 5; l.dir = DIR_E; put(&l, C_MIMIC, 5, 5, S_ASLEEP); look(&l);
+        assert(game_disguised(&l.c[C_MIMIC]) && game_mimic_at(&l, 5, 5) && !game_hunted(&l));
+        DO(A_WAIT, 0, 0); assert(game_disguised(&l.c[C_MIMIC]));
+        DO(A_MOVE, DIR_E, 0); assert(game_disguised(&l.c[C_MIMIC]));
+        DO(A_MOVE, DIR_E, 0); assert(!game_disguised(&l.c[C_MIMIC]) && !l.c[C_MIMIC].wind && l.hp == l.hp_max);      /* this turn it only unfolds */
+        DO(A_MOVE, DIR_W, 0); assert(l.hp == l.hp_max);                                                              /* time to get away */
+        l.c[C_MIMIC].state = S_ASLEEP; l.px = (uint8_t)(l.c[C_MIMIC].x - 1); l.py = l.c[C_MIMIC].y; l.dir = DIR_E; look(&l); assert(game_act(&l) == ACT_SEARCH);
+        DO(A_ACT, 0, 0); assert(!game_disguised(&l.c[C_MIMIC]) && l.hp == l.hp_max);
+#undef DO
+        /* A run saved by the version before, with four creatures, goes on. */
+        static uint8_t now[SAVE_MAX], then[SAVE_MAX]; static Game back2;
+        game_new(&l, &(ShipPlan){ .seed = 77, .danger = 2 }); l.c[C_LISTENER].on = l.c[C_MIMIC].on = 0; memset(&l.c[C_LISTENER], 0, 2 * sizeof(Creature)); l.killer = C_KINDS + 1;
+        size_t const full = game_save(&l, now), head = 8 + 43 + PACK + 4 * sizeof(Creature), less = 2 * sizeof(Creature);
+        memcpy(then, now, head); memcpy(then + head, now + head + less, full - head - less); then[0] = 7; then[18] = 5;
+        uint32_t h = 2166136261U; for (size_t k = 8; k < full - less; k++) h = (h ^ then[k]) * 16777619U;
+        for (int k = 0; k < 4; k++) then[4 + k] = (uint8_t)(h >> 8 * k);
+        assert(game_load(&back2, then, full - less) && !memcmp(&back2, &l, sizeof l));
+        then[200] ^= 1; assert(!game_load(&back2, then, full - less));
+    }
     /* A tip outlives a hasty step, comes once in each room, and stops after TIP_ROOMS rooms. */
     for (int k = 0; k < TIP_ROOMS + 1; k++) {
         a.g.room_kind[a.g.room] = R_CORRIDOR; stage(&a.g); memset(a.told + TIP_ROOM_RULE, TIP_ROOMS, 16); memset(a.told_here, 0, sizeof a.told_here); memset(a.first_here, 0, sizeof a.first_here);

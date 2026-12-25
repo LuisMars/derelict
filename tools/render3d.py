@@ -458,7 +458,7 @@ def store(art, pics):
     sheets, index = {}, {}
     for n in sorted(pics):
         a, at = pics[n]
-        key = n if n.startswith('room_') or n in ('title_wreck', 'title_rim', 'ground') else 'effects' if a.shape[2] == 2 else 'turning' if n.startswith(('big_', 'spin_')) else 'creatures' if n.split('_')[0] in ('diver', 'stalker', 'crawler', 'sleeper', 'sleep', 'shade') else 'things'
+        key = n if n.startswith('room_') or n in ('title_wreck', 'title_rim', 'ground') else 'effects' if a.shape[2] == 2 else 'turning' if n.startswith(('big_', 'spin_')) else 'creatures' if n.split('_')[0] in ('diver', 'stalker', 'crawler', 'sleeper', 'sleep', 'shade', 'listener', 'mimic') else 'things'
         sheets.setdefault(key, []).append((n, a, at))
     for key, items in sheets.items():
         x = y = row = 0; W = 1216 if len(items) > 1 else items[0][1].shape[1]; spots = []

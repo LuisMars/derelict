@@ -8,6 +8,7 @@ Everything in the game that is a picture, sound or font, and everything we fetch
 |---|---|---|
 | Creatures, diver, devices, icons, effects | `art/creatures.png`, `art/things.png`, `art/effects.png`, `art/ground.png`, `art/turning.png` | models in `tools/models3d.py` and `tools/scenes3d.py`, rendered by `tools/render3d.py` |
 | The shade, a fourth creature: 60 pictures `shade_*` | `art/creatures.png` | `shade()` in `tools/models3d.py`, same renderer |
+| The listener and the mimic: 66 pictures `listener_*`, 75 `mimic_*` | `art/creatures.png` | `listener()` and `mimic()` in `tools/models3d.py`, same renderer; `mimic_shut_0` is the crate's own picture |
 | Eleven rooms, one for each kind | `art/room_*.png` | models in `tools/rooms3d.py`, same renderer |
 | Fuse box, dead and steady cable, cracked walls, gangway, plug: `fuse_*`, `cable_*`, `door*_weak`, `gangway_*`, `plug` | `art/things.png` | `tools/models3d.py`, same renderer |
 | Cryo pods and bunks: `pod_*`, `bunk_*` | `art/things.png` | `pod()` and `bunk()` in `tools/models3d.py`, same renderer |

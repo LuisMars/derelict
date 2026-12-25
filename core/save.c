@@ -2,7 +2,8 @@
 #include <string.h>
 #include "internal.h"
 
-#define VERSION 7
+#define VERSION 8
+enum { KINDS_7 = 4 };            /* version 7 knew four creatures */
 typedef struct { uint8_t *p; bool write; } Io;
 
 static void b1(Io *io, uint8_t *v) { if (io->write) *io->p = *v; else *v = *io->p; io->p++; }
@@ -22,7 +23,7 @@ static void b4(Io *io, uint32_t *v)
 static void bytes(Io *io, void *v, size_t n) { uint8_t *b = v; while (n--) b1(io, b++); }
 
 /* Reading and writing are the same walk, so they cannot drift apart. */
-static void walk(Io *io, Game *g)
+static void walk(Io *io, Game *g, int kinds)
 {
     b4(io, &g->rng); b4(io, &g->seed);
     b1(io, &g->danger); b1(io, &g->outcome); b1(io, &g->killer);
@@ -33,7 +34,7 @@ static void walk(Io *io, Game *g)
     bytes(io, g->pack, PACK);
     b1(io, &g->key_room); b1(io, &g->part_room); b1(io, &g->lock_room_known);
     b1(io, &g->jam_x); b1(io, &g->jam_y);
-    for (int i = 0; i < C_KINDS; i++) bytes(io, &g->c[i], sizeof g->c[i]);     /* all uint8_t: no padding, no order */
+    for (int i = 0; i < kinds; i++) bytes(io, &g->c[i], sizeof g->c[i]);     /* all uint8_t: no padding, no order */
     bytes(io, g->vent_x, ROOMS); bytes(io, g->vent_y, ROOMS); bytes(io, g->room_kind, ROOMS);
     bytes(io, g->tile, sizeof g->tile); bytes(io, g->flag, sizeof g->flag);
     bytes(io, g->data, sizeof g->data); bytes(io, g->blood, sizeof g->blood);
@@ -52,7 +53,7 @@ size_t game_save(const Game *g, uint8_t *buf)
     static Game copy;
     copy = *g;
     Io io = { buf + 8, true };
-    walk(&io, &copy);
+    walk(&io, &copy, C_KINDS);
     size_t const n = (size_t)(io.p - buf);
     uint32_t v = 0x44524C00U | VERSION, h = sum(buf + 8, n - 8);
     Io head = { buf, true };
@@ -87,15 +88,17 @@ bool game_load(Game *g, const uint8_t *buf, size_t n)
     static Game in;
     static uint8_t probe[SAVE_MAX];
     static size_t size;
-    if (!size) { Io io = { probe, true }; memset(&in, 0, sizeof in); walk(&io, &in); size = (size_t)(io.p - probe) + 8; }
-    if (n != size) return false;
+    if (!size) { Io io = { probe, true }; memset(&in, 0, sizeof in); walk(&io, &in, C_KINDS); size = (size_t)(io.p - probe) + 8; }
+    bool const old = n == size - (C_KINDS - KINDS_7) * sizeof(Creature);
+    if (n != size && !old) return false;
     uint32_t v = 0, h = 0;
     Io head = { (uint8_t *)buf, false };        /* reading never writes through p */
     b4(&head, &v); b4(&head, &h);
-    if (v != (0x44524C00U | VERSION) || h != sum(buf + 8, n - 8)) return false;
+    if (v != (0x44524C00U | (old ? 7 : VERSION)) || h != sum(buf + 8, n - 8)) return false;
     Io io = { (uint8_t *)buf + 8, false };
     memset(&in, 0, sizeof in);
-    walk(&io, &in);
+    walk(&io, &in, old ? KINDS_7 : C_KINDS);
+    if (old && in.killer >= KINDS_7) in.killer = (uint8_t)(in.killer + C_KINDS - KINDS_7);     /* a trap, space or the ship */
     if (!sane(&in)) return false;
     *g = in;
     return true;

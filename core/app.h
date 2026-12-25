@@ -10,7 +10,7 @@ typedef enum { SCR_TITLE, SCR_DANGER, SCR_HELP, SCR_PLAY, SCR_PACK, SCR_AIM, SCR
 
 #define FX_MAX 12
 /* Tips: 32 things you meet, then the rule of each RoomKind, then the two that came later. */
-enum { TIP_ROOM_RULE = 32, TIP_SHADE = 48, TIP_FUSE, TIPS, TIP_ROOMS = 3 };
+enum { TIP_ROOM_RULE = 32, TIP_SHADE = 48, TIP_FUSE, TIP_LISTENER, TIP_MIMIC, TIPS, TIP_ROOMS = 3 };
 #define END_SCENE_MS 1100       /* the death or escape is shown before its screen; presses wait */
 
 /* The run of wrecks. */

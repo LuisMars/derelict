@@ -281,6 +281,9 @@ static struct {
     uint32_t bands[2];                          /* what the bands in back show */
 } L;
 
+/* What seems to stand there: a mimic is a crate to the light too. */
+static int seems(const Game *g, int x, int y) { return game_mimic_at(g, x, y) ? T_CRATE : g->tile[y][x]; }
+
 static bool blocks_light(int t)
 {
     return solid(t) ? t != T_DOOR_OPEN && t != T_DOOR_BROKEN : t == T_MACHINE || t == T_LOCKER || t == T_TERMINAL || t == T_BOX || t == T_WEIGHT_BOX || t == T_CRATE
@@ -402,7 +405,7 @@ static void lamp(const App *a, int lx, int ly, int power, int reach, int dir, bo
         for (int n = 0; n < 24 && at < reach; n++) {
             if (nx < ny) { at = nx; nx += dx; i += vx > 0 ? 1 : -1; } else { at = ny; ny += dy; j += vy > 0 ? 1 : -1; }
             if (i < 0 || j < 0 || i >= ROOM || j >= ROOM) { d = at / 2; break; }
-            int const t = g->tile[ry + j][rx + i];
+            int const t = seems(g, rx + i, ry + j);
             if (!blocks_light(t)) continue;
             if (solid(t)) { d = at / 2 + 14; break; }               /* it lights the wall itself */
             int const ox = i * ART + HALF - lx, oy = j * ART + HALF - ly, along = (ox * vx + oy * vy) >> 8, beside = abs(ox * vy - oy * vx) >> 8;
@@ -413,7 +416,7 @@ static void lamp(const App *a, int lx, int ly, int power, int reach, int dir, bo
         cone[q] = (uint8_t)(off < 20 ? 255 : off > 54 ? spill : spill + (54 - off) * (54 - off) * (255 - spill) / 1156);
     }
     for (int k = 0; k < C_KINDS; k++) {         /* creatures stand in the light */
-        if (S.seen[k] < 128) continue;
+        if (S.seen[k] < 128 || game_disguised(&g->c[k])) continue;
         int const ox = S.who[k + 1].x - rx * ART + HALF - lx, oy = S.who[k + 1].y - ry * ART + HALF + 6 - ly, d = root(clampi(ox * ox + oy * oy, 0, 1 << 20));
         if (d < 14 || d >= reach) continue;
         for (int q = 0; q < 256; q++) {
@@ -472,8 +475,8 @@ static void light_map(const App *a, uint32_t now)
     STIR(S.lx); STIR(S.ly); STIR(S.beam >> 8); STIR(flick); STIR(S.dim); STIR(S.cold); STIR(g->room); STIR(g->gear); STIR(g->seed); STIR(S.bright); STIR(g->hidden); STIR(S.lamp); STIR(S.dying);
     int const core = g->room_kind[g->room] == R_CORE ? core_beat(a, now) : 0;
     STIR(core);
-    for (int j = 0; j < ROOM; j++) for (int i = 0; i < ROOM; i++) STIR(blocks_light(g->tile[ry + j][rx + i]) | (g->flag[ry + j][rx + i] & F_LIT) << 1 | (S.black && g->flag[ry + j][rx + i] & (F_SEEN | F_VIS) ? 8 : 0));
-    for (int k = 0; k < C_KINDS; k++) if (S.seen[k] >= 128) { STIR(S.who[k + 1].x); STIR(S.who[k + 1].y); }
+    for (int j = 0; j < ROOM; j++) for (int i = 0; i < ROOM; i++) STIR(blocks_light(seems(g, rx + i, ry + j)) | (g->flag[ry + j][rx + i] & F_LIT) << 1 | (S.black && g->flag[ry + j][rx + i] & (F_SEEN | F_VIS) ? 8 : 0));
+    for (int k = 0; k < C_KINDS; k++) if (S.seen[k] >= 128 && !game_disguised(&g->c[k])) { STIR(S.who[k + 1].x); STIR(S.who[k + 1].y); }
     struct { int x, y, power, reach; } flare[3];
     int n = 0;
     for (int i = 0; i < FX_MAX && n < 3 && !a->calm; i++) {         /* short lights throw shadows too */
@@ -1027,13 +1030,21 @@ static void draw_thing(Pen *fb, const App *a, uint32_t now, int i, int j)
     const Game *g = &a->g;
     if (!known(g, i, j)) return;
     bool const hid = unlit(i, j);               /* then only its small lamp shows */
-    int const wx = room_x(g->room) + i, wy = room_y(g->room) + j, t = g->tile[wy][wx], flags = g->flag[wy][wx];
+    int const wx = room_x(g->room) + i, wy = room_y(g->room) + j, flags = g->flag[wy][wx];
+    bool const mimic = game_mimic_at(g, wx, wy);                /* drawn as the crate it plays, lamp, shadow and all */
+    int const t = seems(g, wx, wy);
     int sx = S.ox + i * ART, sy = S.oy + j * ART, id = -1, most = 7;
     int const kind = g->room_kind[g->room];
     uint32_t const h = hash((uint32_t)wx, (uint32_t)wy);
     uint32_t age;
     switch (t) {
-    case T_CRATE:       id = flags & F_OPEN ? SPR_CRATE_1 : SPR_CRATE_0; break;
+    case T_CRATE:
+        id = flags & F_OPEN ? SPR_CRATE_1 : SPR_CRATE_0;
+        if (mimic && game_in_beam(g, wx, wy)) {                 /* only your lamp shows it: every few seconds something looks out */
+            uint32_t const at = (now + h % 4000) % 4000;
+            id = SPR_MIMIC_SHUT_0 + (at < 160 ? 1 : at < 900 ? 2 : at < 1080 ? 3 : 0);
+        }
+        break;
     case T_CRATE_EMPTY: id = SPR_CRATE_1; most = 4; break;
     case T_LOCKER:      id = SPR_LOCKER_0 + (recent(a, now, EV_HIT, -1, 0, 500, &age) && g->px == wx && g->py == wy); break;
     case T_TERMINAL:    id = SPR_TERMINAL_0 + slow(a, now, 450, h); break;
@@ -1224,7 +1235,7 @@ static const Event *blow(const App *a, uint32_t now, const Creature *c, uint32_t
     return recent(a, now, EV_MISS, c->x, c->y, 300, age);
 }
 
-static const int CREATURE_HP[C_KINDS] = { 3, 2, 4, 2 };
+static const int CREATURE_HP[C_KINDS] = { 3, 2, 4, 2, 2, 3 };
 
 static void draw_creature(Pen *fb, const App *a, uint32_t now, int k)
 {
@@ -1235,6 +1246,7 @@ static void draw_creature(Pen *fb, const App *a, uint32_t now, int k)
         SET(STALKER), SET(CRAWLER), SET(SLEEPER),
         { { SPR_SHADE_N_0, SPR_SHADE_E_0, SPR_SHADE_S_0 }, { SPR_SHADE_STILL_N_0, SPR_SHADE_STILL_E_0, SPR_SHADE_STILL_S_0 }, { SPR_SHADE_WIND_N_0, SPR_SHADE_WIND_E_0, SPR_SHADE_WIND_S_0 },
           { SPR_SHADE_SLASH_N_0, SPR_SHADE_SLASH_E_0, SPR_SHADE_SLASH_S_0 }, { SPR_SHADE_WIND_N_1, SPR_SHADE_WIND_E_1, SPR_SHADE_WIND_S_1 }, SPR_SHADE_STUN_0 },
+        SET(LISTENER), SET(MIMIC),
 #undef SET
     };
     const Creature *c = &a->g.c[k];
@@ -1250,7 +1262,8 @@ static void draw_creature(Pen *fb, const App *a, uint32_t now, int k)
             int const arc_ = isin((int)age * 512 / 300), push = arc_ * (S.leapt[k] ? 70 : 13) / 256;
             x += DX[c->dir & 3] * push; y += DY[c->dir & 3] * push - (S.leapt[k] ? arc_ * 14 / 256 : 0);
         }
-    } else if (c->state == S_ASLEEP) { id = SPR_SLEEP_0 + slow(a, now, 620, 0); mirror = 0; }
+    } else if (kind == C_MIMIC && recent(a, now, EV_WAKE, c->x, c->y, 450, &age)) { id = SPR_MIMIC_OPEN_0 + clampi((int)age / 90, 0, 4); mirror = 0; }
+    else if (c->state == S_ASLEEP) { id = SPR_SLEEP_0 + slow(a, now, 620, 0); mirror = 0; }
     else if (c->wind) {
         id = c->wind == 3 ? art[kind].crouch[face] : art[kind].wind[face] + (since_turn > 110);
         if (!a->calm) x += (int)(now / 70 & 1);                     /* it trembles before it strikes */
@@ -1284,7 +1297,7 @@ static void draw_creature(Pen *fb, const App *a, uint32_t now, int k)
 static void creature_marks(Pen *fb, const App *a, uint32_t now, int k)
 {
     const Creature *c = &a->g.c[k];
-    if (S.seen[k] < 128 || a->g.outcome != G_PLAY) return;
+    if (S.seen[k] < 128 || a->g.outcome != G_PLAY || game_disguised(c)) return;
     int const x = S.ox + S.who[k + 1].x - room_x(a->g.room) * ART, y = row_y(S.who[k + 1].y - room_y(a->g.room) * ART);
     int const m = c->stun ? M_STUNNED : c->state == S_ASLEEP ? M_ASLEEP : c->state == S_HUNT ? M_HUNTING : c->state == S_INVESTIGATE ? M_LOOKING : -1;
     int mx, my;
@@ -1616,7 +1629,7 @@ static void draw_event(Pen *fb, const App *a, uint32_t now, int n)
         break;
     }
     case EV_KILL: {
-        static const int16_t die[C_KINDS] = { SPR_STALKER_DIE_0, SPR_CRAWLER_DIE_0, SPR_SLEEPER_DIE_0, SPR_SHADE_DIE_0 };
+        static const int16_t die[C_KINDS] = { SPR_STALKER_DIE_0, SPR_CRAWLER_DIE_0, SPR_SLEEPER_DIE_0, SPR_SHADE_DIE_0, SPR_LISTENER_DIE_0, SPR_MIMIC_DIE_0 };
         int x = sx, y = sy;
         uint32_t age;
         if (recent(a, now, EV_BREACH, -1, 0, 1500, &age)) {
@@ -1923,6 +1936,7 @@ static void draw_room(const App *a, uint32_t now, Pen *whole)
             } else {
                 const Creature *c = &g->c[k - 1];
                 if (!c->on || !on_screen(g, c->x, c->y, &sx, &sy)) continue;
+                if (game_disguised(c)) continue;
                 if (S.seen[k - 1] >= 32) draw_creature(fb, a, now, k - 1);
                 else if (game_blip(g, c)) {
                     if (a->contrast) rim(fb, SPR_IC_BLIP, sx, sy, WHITE, 0);

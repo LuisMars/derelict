@@ -19,6 +19,10 @@ Tried on 25 December 2026 from a clean copy: letters, sprite tables, all 59 soun
 5. `tools/pack_art.py` writes `draw/sprites.c` and `sprites.h`. The picture is now `SPR_NAME` in `draw/`.
 6. Look at it in the game, in the dark and in the light of the lamp, then run `./build.sh test`.
 
+A creature needs a whole set, with these names, or `SET()` in `draw/room.h` can't draw it: `NAME_{s,e,n}_0..7` (a walk; west is east mirrored), `_idle_{s,e,n}_0..3`, `_wind_{s,e,n}_0..1` (about to strike), `_slash_{s,e,n}_0..3`, `_crouch_{s,e,n}` (before a leap), `_stun_0..3`, `_die_0..4`. Add its name to the list of creatures in `store()` in `render3d.py`, so that it lands in `creatures.png`. A set is 65 to 75 pictures, about 4 minutes, and 35 to 42 kB on the Dot. Put it beside the others, lit, dark and as a black outline, before rendering it all.
+
+All sprites share one palette of 252 colours and 238 are taken. Use a material that exists before making a new one, and give a new one few steps; `pack_art.py` stops when the palette is full.
+
 | Other output | Command |
 |---|---|
 | Letters, `draw/font.c` | `tools/pack_font.py third_party/fonts` |
