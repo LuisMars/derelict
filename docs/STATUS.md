@@ -25,6 +25,9 @@ Checked last on 25 December 2026, at commit b2a788c: all five test programs on L
 4. **Store page**: checklist in [appdata/README.md](../appdata/README.md). Ask before publishing anything.
 5. **To hear from players**: is the lamp worth having on, are the puzzles good, does the sound still clip, is the vibration right, does the page work on a real phone.
 
+6. **itch.io?** Asked by the owner for the next session. Probably the least work: a zip of `build-web/www/` (without the `.gz` files) plays in the page, and the Windows and Linux packages can be offered beside it. Needs the owner's account, a cover, screenshots with a creature in them and the text from `appdata/store.md`. To check: how the page looks inside itch.io's frame, on a phone too, and whether saves survive there. Release 0.9.1 and the difficulty come first.
+7. **Android?** Also asked. SDL brings a project to start from (`third_party/SDL3-3.4.22/android-project`), and touch, tilt and vibration exist in the game already. Needs the Android SDK and NDK (disk space), a layout for the touch buttons, which today belong to the web page and not to the game, pausing and saving when the app is left, an icon and a signing key that only the owner keeps. First step: an APK on GitHub and itch.io; Google Play needs a paid account and has rules for new developers, to be looked up then. Already possible today: opening the browser version on the phone and adding it to the home screen.
+
 Ideas for later: an ending for wreck 5, other goals (rescue, a timer), a daily run, picking a lock by feeling its clicks, pumping air by shaking, finding north with the compass. Each needs a way to do it with buttons.
 
 ## Publish the browser version
