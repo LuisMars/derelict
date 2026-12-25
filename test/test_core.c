@@ -397,7 +397,7 @@ static void ships(int count)
     static Game g;
     static uint8_t buf[SAVE_MAX];
     static Game back;
-    int lo = 999, hi = 0, rooms = 0, total = 0, kinds[2] = { 0, 0 }, locks[L_COUNT] = { 0 };
+    int lo = 999, hi = 0, rooms = 0, total = 0, kinds[C_KINDS] = { 0 }, locks[L_COUNT] = { 0 };
     for (int s = 0; s < count; s++) {
         int const danger = 1 + s % 3;
         ShipPlan const p = { .seed = (uint32_t)s * 7919U + 1U, .kind = (uint8_t)(s % K_COUNT), .danger = (uint8_t)danger, .lock = (uint8_t)(s / 2 % L_COUNT) };
@@ -408,8 +408,8 @@ static void ships(int count)
         for (int y = 0; y < WORLD; y++) for (int x = 0; x < WORLD; x++) if (worn.tile[y][x] == T_CRACK) worn.tile[y][x] = T_HOLE;
         int on = 0, cost = route_cost(&worn);
         for (int i = 0; i < C_KINDS; i++) on += g.c[i].on;
-        assert(on == danger && g.c[C_STALKER].on && ship_proof(&g));
-        if (danger == 2) kinds[g.c[C_SLEEPER].on]++;
+        assert(on == danger + (danger == 1 && g.c[C_SLEEPER].on) && ship_proof(&g));
+        for (int i = 0; i < C_KINDS; i++) kinds[i] += g.c[i].on;
         assert(cost > 0 && cost * 100 <= g.air * ROUTE_PCT_MAX && cost * 100 >= g.air * ROUTE_PCT_MIN);
         for (int r = 0; r < ROOMS; r++) rooms += g.room_kind[r] != 0;
         if (g.air < lo) lo = g.air;
@@ -420,8 +420,8 @@ static void ships(int count)
         buf[(unsigned)s * 31U % n] ^= 0x10;
         assert(!game_load(&back, buf, n));
     }
-    printf("%d ships ok: air %d..%d (mean %d), %.1f rooms, crawler/sleeper %d/%d, locks %d %d %d\n", count, lo, hi, total / count,
-           (double)rooms / count, kinds[0], kinds[1], locks[0], locks[1], locks[2]);
+    printf("%d ships ok: air %d..%d (mean %d), %.1f rooms, stalkers %d, crawlers %d, sleepers %d, shades %d, locks %d %d %d\n", count, lo, hi, total / count,
+           (double)rooms / count, kinds[0], kinds[1], kinds[2], kinds[3], locks[0], locks[1], locks[2]);
 }
 
 /* Ships of every wreck of a voyage: both proofs, and what they were built with. */
@@ -437,7 +437,6 @@ static void wrecks(int count)
                                  .danger = (uint8_t)(w == 0 ? 1 : w == 1 ? 1 + s % 2 : w < 4 ? 2 : 2 + s % 2), .wreck = (uint8_t)w };
             game_new(&g, &p);
             assert(ship_proof(&g) && cycle_check(gen_graph(cell)));
-            assert(w >= 2 || !g.c[C_SHADE].on);
             int const cost = route_cost(&g);
             assert(cost > 0);
             route += cost;

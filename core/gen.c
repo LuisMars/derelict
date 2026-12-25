@@ -816,6 +816,22 @@ static bool layout_graph(Game *g, Layout *t)
     return true;
 }
 
+/* Who is aboard, a bit for each kind: any of them on any wreck, as many as the danger, all equally likely. Drawn from the
+ * ship's seed and not from its dice, so a ship built anew because one didn't fit keeps the ones that are hard to place. */
+int creatures_of(uint32_t seed, int danger)
+{
+    uint32_t h = seed * 0x9E3779B9U ^ 0x5BD1E995U;
+    int crew = 0;
+    for (int n = danger; n > 0; ) {
+        h ^= h >> 15; h *= 0x2C1B3C6DU; h ^= h >> 13;
+        int const kind = (int)((h >> 8) % C_KINDS);
+        if (crew >> kind & 1) { h += 0x6D2B79F5U; continue; }
+        crew |= 1 << kind;
+        if (danger > 1 || kind != C_SLEEPER) n--;       /* a sleeper alone is no danger: it brings company */
+    }
+    return crew;
+}
+
 bool generate(Game *g)
 {
     Layout t = { 0 };
@@ -942,17 +958,16 @@ bool generate(Game *g)
         if (GRAPH_GEN && !(t.longway >> r & 1)) continue;
         if (g->room_kind[r] && r != part && from_air[r] != 0xFF && from_air[r] > most) { most = from_air[r]; far4 = r; }
     }
-    if (most < (GRAPH_GEN ? 2 : 3) || !put_creature(g, C_STALKER, far4)) return false;
-    Creature *s = &g->c[C_STALKER];
-    int const turn = (int)rnd(g, 2);
-    for (int i = 0; i < n; i++) s->loop[i] = ring[turn ? n - 1 - i : i];
-    s->loop_n = (uint8_t)n;
-    for (int i = 0; i < n; i++) if (s->loop[i] == far4) s->loop_i = (uint8_t)i;
-
-    int second = g->danger == 2 ? g->ship_kind == K_LINER ? C_SLEEPER : g->ship_kind == K_HULK ? C_SHADE : 1 + (int)rnd(g, 3)
-        : g->danger == 3 ? g->ship_kind != K_HULK && rnd(g, 2) ? C_SLEEPER : C_SHADE : 0;
-    if (g->wreck < 2 && second == C_SHADE) second = g->danger == 3 || rnd(g, 2) ? C_SLEEPER : C_CRAWLER;    /* the shade waits for the third wreck */
-    if (g->danger == 3 || second == C_CRAWLER) {
+    int const crew = creatures_of(g->seed, g->danger);
+    if (crew >> C_STALKER & 1) {
+        if (most < (GRAPH_GEN ? 2 : 3) || !put_creature(g, C_STALKER, far4)) return false;
+        Creature *s = &g->c[C_STALKER];
+        int const turn = (int)rnd(g, 2);
+        for (int i = 0; i < n; i++) s->loop[i] = ring[turn ? n - 1 - i : i];
+        s->loop_n = (uint8_t)n;
+        for (int i = 0; i < n; i++) if (s->loop[i] == far4) s->loop_i = (uint8_t)i;
+    }
+    if (crew >> C_CRAWLER & 1) {
         Creature *c = &g->c[C_CRAWLER];
         for (int r = 0; r < ROOMS; r++)
             if (g->vent_x[r] && c->loop_n < 12) c->loop[c->loop_n++] = (uint8_t)r;
@@ -961,7 +976,7 @@ bool generate(Game *g)
             return false;
         c->loop_i = (uint8_t)i;
     }
-    if (second == C_SHADE) {
+    if (crew >> C_SHADE & 1) {
         int r = -1;
         for (int tries = 0; tries < 40 && r < 0; tries++) {
             int const at = (int)rnd(g, ROOMS);
@@ -969,7 +984,7 @@ bool generate(Game *g)
         }
         if (r < 0 || !put_creature(g, C_SHADE, r)) return false;
     }
-    if (second == C_SLEEPER) {
+    if (crew >> C_SLEEPER & 1) {
         int r = rnd(g, 2) ? key : (int)rnd(g, ROOMS);
         int cx, cy;
         bool const wakes = g->wreck >= 2 && find(g, T_CARD, -1, &cx, &cy);

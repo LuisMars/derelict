@@ -599,6 +599,7 @@ static void wander(Game *g, Creature *c)
 
 static void patrol(Game *g, Creature *c, Events *ev)
 {
+    int const lead = g->c[C_STALKER].on ? C_STALKER : C_CRAWLER;        /* the one the pacing steers */
     if (c->kind == C_SLEEPER || !c->loop_n) { c->state = S_ASLEEP; return; }
     for (int tries = 0; tries < c->loop_n; tries++) {
         uint8_t x = c->x, y = c->y;
@@ -608,7 +609,7 @@ static void patrol(Game *g, Creature *c, Events *ev)
         /* There, or no way without breaking a door: the next room of the round. The pacing only
          * ever picks which room that is. */
         c->loop_i = (uint8_t)((c->loop_i + 1) % c->loop_n);
-        if (c->kind != C_STALKER || (g->tension > 5 && g->tension < 60)) continue;
+        if (c->kind != lead || (g->tension > 5 && g->tension < 60)) continue;
         uint8_t dist[ROOMS], first[ROOMS];
         room_dist(g, g->room, 0, dist, first);
         int pick = c->loop_i;

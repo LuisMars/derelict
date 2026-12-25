@@ -99,4 +99,5 @@ bool door_of(const Game *g, int r, int dir, int *x, int *y);
 void room_dist(const Game *g, int from, int shut, uint8_t dist[ROOMS], uint8_t first[ROOMS]);
 void look(Game *g);                                     /* refresh F_VIS and F_SEEN */
 bool generate(Game *g);                                 /* one try, from g->rng */
+int creatures_of(uint32_t seed, int danger);
 int  route_cost(const Game *g);                         /* the shortest full run in turns; -1 if impossible */
